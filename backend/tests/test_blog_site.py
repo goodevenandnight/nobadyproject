@@ -1,7 +1,9 @@
 """博客静态站：输出文件集合、RSS、未发布不出现、路径穿越防护。"""
 
+import os
 from pathlib import Path
 
+import pytest
 from httpx import AsyncClient
 
 from app.config import get_settings
@@ -139,3 +141,30 @@ async def test_no_temp_directories_left(authed_client: AsyncClient) -> None:
         if path.name.startswith(f"{dist.name}.tmp-") or path.name.startswith(f"{dist.name}.old-")
     ]
     assert leftovers == []
+
+
+async def test_build_works_when_dist_is_mountpoint(
+    authed_client: AsyncClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """容器卷挂载点不能 rename、父目录多不可写：应在卷内建临时目录并就地替换。"""
+    settings = get_settings()
+    mount_dir = tmp_path / "blog-mount"
+    mount_dir.mkdir()
+    (mount_dir / "stale.html").write_text("旧文件", encoding="utf-8")
+    monkeypatch.setattr(settings, "blog_dist_dir", mount_dir)
+    real_ismount = os.path.ismount
+    monkeypatch.setattr(
+        blog_site.os.path,
+        "ismount",
+        lambda path: str(path) == str(mount_dir) or real_ismount(path),
+    )
+
+    post = await create_post(authed_client, title="挂载点发布", body_md="正文")
+    published = await authed_client.post(f"/api/v1/blog/posts/{post['id']}/publish")
+    assert published.status_code == 200, published.text
+
+    assert (mount_dir / "index.html").exists()
+    assert (mount_dir / "posts" / f"{post['slug']}.html").exists()
+    assert not (mount_dir / "stale.html").exists()
+    assert list(mount_dir.glob(".build-*")) == []
+    assert [path.name for path in tmp_path.iterdir() if ".tmp-" in path.name] == []

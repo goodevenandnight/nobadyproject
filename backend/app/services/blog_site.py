@@ -3,10 +3,13 @@
 输出契约见 P2 设计 §6.1：index / posts/<slug>.html / tags/<标签>.html /
 archive.html / about.html / feed.xml / robots.txt / assets/blog.css。
 
-构建策略：先渲染到同级临时目录，再整体替换正式目录；失败不留下半成品。
+构建策略：先渲染到临时目录，再整体替换正式目录；失败不留下半成品。
+例外：正式目录是容器卷/绑定挂载点时，挂载点无法 rename、父目录通常不可写，
+此时在卷内建临时目录并退化为「清空 + 搬入」（见 `_replace_contents`）。
 """
 
 import asyncio
+import logging
 import os
 import shutil
 import time
@@ -28,6 +31,7 @@ from app.services import markdown
 TEMPLATES_DIR = Path(__file__).resolve().parent.parent / "templates" / "blog"
 STATIC_DIR = TEMPLATES_DIR
 _build_lock = asyncio.Lock()
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -98,7 +102,14 @@ def _write_file(root: Path, relative: str, content: str) -> None:
 
 def _render_and_write(payload: dict[str, Any], dist_dir: Path) -> int:
     env = _environment()
-    tmp_dir = dist_dir.parent / f"{dist_dir.name}.tmp-{uuid.uuid4().hex}"
+    # 容器卷/绑定挂载点：不能 rename 挂载点，也不应在父目录（多为 root 只读）建临时目录
+    mounted = dist_dir.exists() and os.path.ismount(dist_dir)
+    if mounted:
+        for stale in dist_dir.glob(".build-*"):
+            shutil.rmtree(stale, ignore_errors=True)
+        tmp_dir = dist_dir / f".build-{uuid.uuid4().hex}"
+    else:
+        tmp_dir = dist_dir.parent / f"{dist_dir.name}.tmp-{uuid.uuid4().hex}"
     tmp_dir.mkdir(parents=True, exist_ok=False)
     pages = 0
     try:
@@ -140,11 +151,32 @@ def _render_and_write(payload: dict[str, Any], dist_dir: Path) -> int:
         css = (STATIC_DIR / "blog.css").read_text(encoding="utf-8")
         _write_file(tmp_dir, "assets/blog.css", css)
 
-        _swap_into_place(tmp_dir, dist_dir)
+        if mounted:
+            _replace_contents(tmp_dir, dist_dir)
+        else:
+            _swap_into_place(tmp_dir, dist_dir)
     except Exception:
         shutil.rmtree(tmp_dir, ignore_errors=True)
         raise
     return pages
+
+
+def _replace_contents(tmp_dir: Path, dist_dir: Path) -> None:
+    """挂载点场景下的替换：清空正式目录内容后把新产物搬入（非原子，秒级窗口）。
+
+    挂载点本身无法被 rename（EBUSY），只能改内容；旧的 `.build-*` 残留跳过。
+    """
+    logger.info("静态站目录是挂载点，改用就地替换: %s", dist_dir)
+    for entry in dist_dir.iterdir():
+        if entry.name == tmp_dir.name or entry.name.startswith(".build-"):
+            continue
+        if entry.is_dir() and not entry.is_symlink():
+            shutil.rmtree(entry)
+        else:
+            entry.unlink()
+    for entry in tmp_dir.iterdir():
+        entry.rename(dist_dir / entry.name)
+    tmp_dir.rmdir()
 
 
 def _swap_into_place(tmp_dir: Path, dist_dir: Path) -> None:
