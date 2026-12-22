@@ -1,4 +1,4 @@
-# 接口契约 v1（P0 冻结）
+# 接口契约 v1（P0 冻结；P2 增量见 §5）
 
 - 版本前缀：`/api/v1`
 - 认证：单用户会话 Cookie（`nobady_session`，HttpOnly / SameSite=Lax）。前端通过同源 `/api/v1` 访问，由 Next 反代到后端。
@@ -27,6 +27,8 @@
 | 422 | `validation_error` | 请求结构不合法（FastAPI 校验） |
 | 429 | `too_many_attempts` | 登录失败次数超限 |
 | 500 | `internal_error` | 未预期异常（不返回堆栈） |
+
+> P2 新增错误码（`project_not_found` / `invalid_status_transition` / `note_title_conflict` / `blog_private_reference` 等）见 [P2 设计 §附录 A](p2-design.md#附录-ap2-新增错误码)，实现时同步维护本表。
 
 ## 2. 端点
 
@@ -229,3 +231,83 @@ P4 预留（字段可写但未实现）：多输入 `type: artifact`、`report-s
 - 仍未实现（按原计划推迟）：`Idempotency-Key` 头、`Authorization: Bearer <api_token>` + 作用域（P4）、URL 收藏与抓取、集合接口
 
 破坏性变更必须新增 `/api/v2`，不得就地修改 P0 已冻结的响应结构。
+
+---
+
+## 5. P2 增量契约（设计定稿，待实现）
+
+> 完整字段、状态机、验收与 ADR 见 [p2-design.md](p2-design.md)；目标稿 [openapi-p2-draft.json](openapi-p2-draft.json)。本节是给实施者的契约摘要，**当前运行时尚未提供这些端点**。
+
+### 5.1 通用
+
+- 全部端点要求会话 Cookie；列表统一 `limit`（默认 20，最大 100）+ `offset`，响应 `{"items": [...], "total": n}`。
+- 时间 UTC ISO 8601；`YYYY-MM-DD` 日期字段按 `NOBADY_TIMEZONE`（默认 `Asia/Shanghai`）解释；逾期由服务端计算。
+- 分页默认排序：项目 `updated_at DESC`；任务 `due_on ASC NULLS LAST, created_at DESC`；日志 `log_date DESC, created_at DESC`；笔记/文章后台 `updated_at DESC`。
+- 文本上限：笔记/文章正文 256 KiB、项目/任务说明 32 KiB、日志 4000 字符、标签 32 字符/实体最多 20 个；超限 `413 payload_too_large`。
+
+### 5.2 工作中心
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/work/summary` | `{active_projects, items_total, items_done, items_doing, items_overdue, links_total, logs_this_week}` |
+| GET/POST | `/work/projects` | 列表（`status`/`q`）/ 创建 |
+| GET/PATCH/DELETE | `/work/projects/{project_id}` | 详情 / 局部更新（含状态）/ 删除（非空需 `force=true`） |
+| GET/POST | `/work/projects/{project_id}/items` | 项目任务列表 / 创建 |
+| GET | `/work/items?project_id=&status=&due_before=&overdue=&q=&limit=&offset=` | 全局任务列表 |
+| GET/PATCH/DELETE | `/work/items/{item_id}` | 详情 / 更新（含状态）/ 删除 |
+| GET/POST | `/work/items/{item_id}/links` | 任务级引用列表 / 添加 |
+| GET/POST | `/work/projects/{project_id}/links?target_type=&include_item_links=true` | 项目级引用（可合并任务级） |
+| DELETE | `/work/links/{link_id}` | 删除引用 |
+| GET/POST | `/work/logs` | 工作日志列表（`project_id`/`item_id`/`from`/`to`）/ 创建 |
+| PATCH/DELETE | `/work/logs/{log_id}` | 更新 / 删除 |
+
+- `work_links.target_type ∈ {asset, note, job, artifact}`；`job` 仅允许 `module='tool'`，否则 `409 work_link_forbidden`。
+- 引用目标不存在 → `404 link_target_not_found`；重复 → `409 work_link_exists`；目标事后删除 → `resolved=false` + `target_title` 快照，不报错。
+- 项目状态：`active ⇄ completed`、`active|completed → archived`、`archived → active`；任务状态：`todo ↔ doing`、`doing → done`、`doing/blocked ↔`、`done → doing`（仅重开）；非法转换 `409 invalid_status_transition`。
+- 项目删除：任务/项目级引用/日志级联删除；任务删除：引用级联、日志保留（`item_id=null`）。
+
+### 5.3 知识库
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET/POST | `/kb/notes` | 列表（`q`/`tag`/`folder`）/ 创建 |
+| GET/PATCH/DELETE | `/kb/notes/{note_id}` | 详情 / 更新（`tags` 出现即整体替换）/ 删除 |
+| GET | `/kb/notes/{note_id}/backlinks` | 反链列表 |
+| POST | `/kb/preview` | `{body_md}` → `{html, links, asset_refs}`，不落库 |
+| POST | `/kb/notes/{note_id}/publish-to-blog` | 转博客草稿，幂等：首次 `201 created=true`，重复 `200 created=false` |
+| GET/POST | `/kb/notes/{note_id}/assets` | 引用资料列表 / 显式添加（幂等） |
+| DELETE | `/kb/notes/{note_id}/assets/{asset_id}` | 删除引用 |
+| GET | `/assets/{asset_id}/references` | 反查引用该资料的笔记与工作项 |
+
+- 标题按「小写 + 空白压缩」归一化唯一，冲突 `409 note_title_conflict`。
+- `[[标题]]` / `[[标题|别名]]` 存为出边；未命中返回 `resolved=false`；重命名不改写引用方正文。
+- `[文字](asset://<uuid>)` 保存时入 `kb_note_assets`（只增不删）；资料不存在时仍保存，`resolved=false`。
+- 搜索为大小写不敏感子串匹配（标题/正文/标签），转义 `%` 与 `_`。
+
+### 5.4 博客（后台，私有）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/blog/status` | `{enabled, draft_posts, published_posts, last_built_at, dist_dir, base_url}` |
+| GET/POST | `/blog/posts` | 列表（`status`/`q`/`tag`）/ 新建草稿 |
+| GET/PATCH/DELETE | `/blog/posts/{post_id}` | 详情 / 更新 / 删除（仅草稿） |
+| GET | `/blog/posts/{post_id}/preview` | `{html, warnings}`，按公开渲染规则 |
+| POST | `/blog/posts/{post_id}/publish` | 发布并重建静态站；已发布时幂等重渲染 |
+| POST | `/blog/posts/{post_id}/unpublish` | 下线；未发布 `409 blog_post_not_published` |
+| POST | `/blog/rebuild` | 全量重建，返回渲染计数与耗时 |
+
+- `slug` 规则 `^[a-z0-9](?:[a-z0-9-]{0,126}[a-z0-9])$`；冲突 `409 blog_slug_conflict`；已发布改 slug `409 blog_slug_locked`；删除已发布 `409 blog_post_published`。
+- 发布前私有引用检查：`asset://`、`/api/v1/`、`nobady_session`、非绝对 `http(s)` 链接/图片 → `409 blog_private_reference`；`[[...]]` 转纯文本并给出 `warnings`。
+- 发布返回 `{post, rendered:{posts,tags,pages}, warnings}`，`post.public_url = {NOBADY_BLOG_BASE_URL}/posts/{slug}.html`（未配置时为 `null`）。
+- 博客关闭（`NOBADY_BLOG_ENABLED=false`）时发布/下线/重建返回 `409 blog_disabled`。
+
+### 5.5 公开博客站（非 API）
+
+- 由 Caddy 独立站点块（`{$BLOG_DOMAIN}`）直接提供静态文件，**不经过** Next.js/FastAPI，无 Cookie、无 `/api`。
+- 输出：`/index.html`、`/posts/<slug>.html`、`/tags/<标签>.html`（链接 href 做 URL 编码）、`/archive.html`、`/about.html`、`/feed.xml`、`/robots.txt`、`/assets/blog.css`。
+- 只包含已发布文章；不含文章/笔记 UUID、资料 URL、`source_note_id` 等内部字段。
+
+### 5.6 标签
+
+- `GET /tags?scope=asset|note|blog|all`：默认 `asset`，与 P1 行为一致；零引用标签不返回；`all` 为合并后的总引用次数。
+

@@ -1,6 +1,6 @@
 # nobadyproject
 
-私用工具与知识平台。当前处于 **P1 初代测试版本**：在 P0 底座（登录、任务、沙箱执行、产物下载）之上，打通「文件转换 → 资料库归档 → 检索」闭环，其余模块保留占位入口。
+私用工具与知识平台。当前处于 **P1 初代测试版本**：在 P0 底座（登录、任务、沙箱执行、产物下载）之上，打通「文件转换 → 资料库归档 → 检索」闭环，其余模块保留占位入口。P2（工作中心 / 知识库 / 博客）已完成设计冻结，尚未实现，见 [P2 设计](docs/p2-design.md)。
 
 - 技术栈：Python 3.12 + FastAPI + SQLAlchemy 2 + Alembic｜TypeScript + Next.js（App Router）+ Ant Design｜PostgreSQL 16｜Redis 7｜MinIO（S3 兼容）
 - 部署形态：单台 Linux 主机 + Docker Compose；私用平台默认不直接暴露公网（Tailscale/WireGuard 或 Caddy 反代 + 全站登录）
@@ -118,7 +118,7 @@ pnpm lint && pnpm typecheck && pnpm test && pnpm build
 | 内容去重 | **P1** | sha256 内容寻址；上传按 `(sha256, title)`、归档按 `source_artifact_id` 幂等 |
 | 前端骨架 | **P1** | 工具箱运行页、任务列表/详情（SSE）、资料库列表/详情；工作中心/知识库/扩展中心/博客为占位页 |
 
-尚未实现（按计划后续阶段）：TOTP、API Token、URL 收藏抓取、集合管理、SSE 事件归档、图片/音视频转换、固件提取、SSH、知识库/RAG、工作中心、博客、扫描类能力。
+尚未实现（按计划后续阶段）：TOTP、API Token、URL 收藏抓取、集合管理、SSE 事件归档、图片/音视频转换、固件提取、SSH、知识库/RAG、扫描类能力。**工作中心 / 知识库 / 博客已完成 P2 设计与契约（见 [docs/p2-design.md](docs/p2-design.md)），代码待实施。**
 
 ## 实际验证结果（P1）
 
@@ -175,6 +175,9 @@ deploy/restore-drill.sh deploy/backups/<时间戳>
 ## 文档
 
 - [发布说明 v0.1.0-rc1](docs/release-v0.1.0-rc1.md)（部署候选版本：变更、启动步骤、验证结果、回滚、首次部署检查清单）
+- [P2 设计](docs/p2-design.md)（工作中心 / 知识库 / 博客：数据模型、API 契约、前端路由、验收与 ADR，设计冻结待实施）
+- [P2 待办与接入点](docs/p2-todos.md)（给全栈工程师的实施顺序、契约注意点与验收清单）
+- [P2 OpenAPI 目标稿](docs/openapi-p2-draft.json)（设计稿，非运行时快照）
 - [架构基线 v1.0](docs/architecture-v1.0.md)（含 ADR-P0 决策冻结）
 - [接口契约 v1](docs/api-contract-v1.md)（错误体、状态机、SSE、manifest）
 - [OpenAPI 快照](docs/openapi-v1.json)（由 FastAPI 生成，运行时 `/api/v1/docs` 可交互调试）
