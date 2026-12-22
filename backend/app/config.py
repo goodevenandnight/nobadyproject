@@ -44,6 +44,8 @@ class Settings(BaseSettings):
     storage_backend: Literal["local", "s3"] = "local"
     storage_local_root: Path = BACKEND_DIR / "var" / "blobs"
     s3_endpoint_url: str = "http://127.0.0.1:9000"
+    # 预签名 URL 使用的浏览器可见地址；留空表示不走预签名，由后端流式转发下载
+    s3_public_endpoint_url: str = ""
     s3_bucket: str = "nobady"
     s3_access_key: str = "minioadmin"
     s3_secret_key: str = "minioadmin"

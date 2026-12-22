@@ -89,15 +89,30 @@ class S3Storage:
         access_key: str,
         secret_key: str,
         region: str,
+        public_endpoint_url: str = "",
     ) -> None:
         self._bucket = bucket
+        config = Config(signature_version="s3v4", s3={"addressing_style": "path"})
         self._client = boto3.client(
             "s3",
             endpoint_url=endpoint_url,
             aws_access_key_id=access_key,
             aws_secret_access_key=secret_key,
             region_name=region,
-            config=Config(signature_version="s3v4", s3={"addressing_style": "path"}),
+            config=config,
+        )
+        # 预签名地址由浏览器直接访问：只有配置了公网端点才生成，否则回退到后端流式转发
+        self._presign_client = (
+            boto3.client(
+                "s3",
+                endpoint_url=public_endpoint_url,
+                aws_access_key_id=access_key,
+                aws_secret_access_key=secret_key,
+                region_name=region,
+                config=config,
+            )
+            if public_endpoint_url
+            else None
         )
 
     async def put(
@@ -131,8 +146,10 @@ class S3Storage:
             return False
 
     def presigned_url(self, key: str, expires_seconds: int) -> str | None:
+        if self._presign_client is None:
+            return None
         try:
-            url: str = self._client.generate_presigned_url(
+            url: str = self._presign_client.generate_presigned_url(
                 "get_object",
                 Params={"Bucket": self._bucket, "Key": key},
                 ExpiresIn=expires_seconds,
@@ -157,6 +174,7 @@ def get_storage() -> StorageProvider:
                 access_key=settings.s3_access_key,
                 secret_key=settings.s3_secret_key,
                 region=settings.s3_region,
+                public_endpoint_url=settings.s3_public_endpoint_url,
             )
         else:
             _storage = LocalStorage(settings.storage_local_root)
