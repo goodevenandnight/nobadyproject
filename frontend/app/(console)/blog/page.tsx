@@ -215,6 +215,7 @@ export default function BlogPage() {
           rowKey="id"
           loading={loading}
           dataSource={posts}
+          scroll={{ x: 1100 }}
           pagination={{
             current: page,
             pageSize,

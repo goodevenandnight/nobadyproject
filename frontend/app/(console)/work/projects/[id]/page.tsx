@@ -294,6 +294,7 @@ export default function WorkProjectDetailPage() {
       rowKey="id"
       dataSource={rows.map((row) => ({ ...row, group: row.item_id ? "item" : "project" }))}
       pagination={false}
+      scroll={{ x: 900 }}
       locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无引用" /> }}
       columns={[
         {
@@ -513,6 +514,7 @@ export default function WorkProjectDetailPage() {
                     rowKey="id"
                     dataSource={items}
                     pagination={false}
+                    scroll={{ x: 860 }}
                     locale={{ emptyText: <Empty description="还没有任务" /> }}
                     columns={[
                       {

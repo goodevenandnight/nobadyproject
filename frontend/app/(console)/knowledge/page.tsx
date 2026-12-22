@@ -164,6 +164,7 @@ export default function KnowledgePage() {
           rowKey="id"
           loading={loading}
           dataSource={notes}
+          scroll={{ x: 1000 }}
           pagination={{
             current: page,
             pageSize,

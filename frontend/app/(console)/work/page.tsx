@@ -347,11 +347,13 @@ export default function WorkPage() {
                     loading={loading}
                     dataSource={projects}
                     pagination={false}
+                    scroll={{ x: 1120 }}
                     locale={{ emptyText: <Empty description="还没有项目，先建一个" /> }}
                     columns={[
                       {
                         title: "名称",
                         dataIndex: "name",
+                        width: 220,
                         render: (value: string, record) => (
                           <Link href={`/work/projects/${record.id}`}>{value}</Link>
                         ),
@@ -474,6 +476,7 @@ export default function WorkPage() {
                     rowKey="id"
                     loading={loading}
                     dataSource={items}
+                    scroll={{ x: 1040 }}
                     pagination={{
                       current: page,
                       pageSize,
@@ -575,6 +578,7 @@ export default function WorkPage() {
                     rowKey="id"
                     loading={loading}
                     dataSource={logs}
+                    scroll={{ x: 880 }}
                     pagination={{
                       current: page,
                       pageSize,
