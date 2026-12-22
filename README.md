@@ -34,6 +34,9 @@ cp .env.example .env
 # 必填：POSTGRES_PASSWORD / MINIO_ROOT_PASSWORD / NOBADY_SECRET_KEY / NOBADY_ADMIN_PASSWORD
 # 生成密钥：python3 -c "import secrets;print(secrets.token_urlsafe(48))"
 
+# 0) job 目录：宿主绝对路径，必须与容器内路径一致（worker 会原样传给 docker run）
+sudo mkdir -p /var/lib/nobady/jobs
+
 # 1) 构建工具镜像（manifest 中 image 为 nobady/runner-hash:0.1 / nobady/runner-convert:0.1）
 docker compose --profile runners build runner-hash runner-convert
 
@@ -42,13 +45,17 @@ docker compose up -d --build
 
 # 3) 检查
 curl -s http://127.0.0.1:8000/api/v1/health/ready
+curl -s http://127.0.0.1:8000/api/v1/health | grep version   # 应为发布版本 0.1.0-rc1
+docker compose ps                                            # backend/worker/frontend 应为 healthy
 # 浏览器访问 http://127.0.0.1:3000 ，用 NOBADY_ADMIN_USERNAME / NOBADY_ADMIN_PASSWORD 登录
 ```
 
 - 端口只绑定 `127.0.0.1`：远程访问请用 Tailscale/WireGuard，或启用 `--profile proxy` 由 Caddy 提供 TLS（`APP_DOMAIN`）。
 - 需公网访问时还应：`NOBADY_COOKIE_SECURE=true`、关闭注册（本平台无注册入口）、保持登录限流开启。
 - worker 需要 `docker.sock` 才能启动一次性工具容器，等价宿主 root 权限；生产建议改用 rootless Podman 或极薄执行代理（见架构文档 D5）。
-- 若 worker 报 docker 权限错误，检查 `DOCKER_GID` 是否等于宿主机 `getent group docker` 的 gid。
+- 若 worker 报 docker 权限错误，检查 `DOCKER_GID` 是否等于宿主机 `getent group docker` 的 gid（entrypoint 也会按 socket 实际 gid 补组）。
+- 下载/预览默认由后端流式转发；要直连 MinIO 请配置浏览器可达的 `NOBADY_S3_PUBLIC_ENDPOINT_URL`（否则预签名地址指向内部 `minio:9000`，浏览器不可达）。
+- 日志为容器 json-file（10m × 3）：`docker compose logs -f backend worker`。
 
 停止：`docker compose down`（保留数据卷）；`docker compose down -v` 会删除数据卷。
 
@@ -157,7 +164,7 @@ deploy/restore-drill.sh deploy/backups/<时间戳>
 
 ## 已知问题与限制
 
-1. **Docker Compose 未在本沙箱实际启动**（沙箱无 Docker daemon）。`runner-convert` 镜像已提供 Dockerfile 并加入 compose 的 `runners` profile，首次部署请按上文步骤构建验证；如遇镜像 tag/健康检查问题优先核对版本。
+1. **Docker Compose 未在本沙箱实际启动**（沙箱无 Docker daemon）。rc1 只做了配置静态校验（`docker compose config` / `caddy validate`），镜像构建与容器实跑需在目标机首次部署时完成，详见 [发布说明 v0.1.0-rc1](docs/release-v0.1.0-rc1.md)。
 2. `local` 执行器无隔离，只用于开发与测试；生产必须 `NOBADY_EXECUTOR=docker`。
 3. **P1 转换工具只覆盖 Pandoc + LibreOffice**：沙箱无 libvips/ImageMagick/FFmpeg，图片/音视频转换未纳入；`doc/xls/ppt` 旧二进制格式只支持转 PDF。
 4. 资料库 P1 只做「上传 + 任务产物归档」；URL 收藏/抓取、集合（`collections` 表已建）接口未开放。
@@ -167,6 +174,7 @@ deploy/restore-drill.sh deploy/backups/<时间戳>
 
 ## 文档
 
+- [发布说明 v0.1.0-rc1](docs/release-v0.1.0-rc1.md)（部署候选版本：变更、启动步骤、验证结果、回滚、首次部署检查清单）
 - [架构基线 v1.0](docs/architecture-v1.0.md)（含 ADR-P0 决策冻结）
 - [接口契约 v1](docs/api-contract-v1.md)（错误体、状态机、SSE、manifest）
 - [OpenAPI 快照](docs/openapi-v1.json)（由 FastAPI 生成，运行时 `/api/v1/docs` 可交互调试）
