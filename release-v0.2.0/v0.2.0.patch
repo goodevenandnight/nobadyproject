@@ -1,0 +1,586 @@
+diff --git a/README.md b/README.md
+index 2819e86..0db5496 100644
+--- a/README.md
++++ b/README.md
+@@ -173,7 +173,7 @@ pnpm lint && pnpm typecheck && pnpm test && pnpm build
+   3. 笔记转草稿（首次 201、重复 200 幂等）→ 发布 → 公开站文章页与 RSS（无 `Set-Cookie`、无 `/api`、不泄露 UUID）→ 下线后 404
+ - 契约负例：`limit=101` → 422 统一错误体；PATCH `status` → 400；重复引用 → 409 `work_link_exists`；`asset://` 发布 → 409 `blog_private_reference`；工作中心 11 个路径中无执行/扫描端点
+ - 前端：`pnpm lint` / `typecheck` / `test`（14 passed）/ `build`（20 条路由）通过；无头 Chrome（真实登录）端到端 **18/18 通过**、控制台错误 **0**，截图在 `dist/p2-ui/`（`dist/p2-ui-verification.log`）
+-- 备份演练：对 P2 真实数据（work_projects=1、work_items=3、work_links=2、work_logs=1、kb_notes=3、kb_links=2、blog_posts=2、blobs=1）执行本地备份 + 还原，`integrity_check=ok`、blob sha256 一致；博客静态站不入备份，恢复后 `POST /api/v1/blog/rebuild` 重建
++- 备份演练：对 P2 真实数据（work_projects=1、work_items=3、work_links=2、work_logs=1、kb_notes=3、kb_links=2、blog_posts=2、blobs=1）执行本地备份 + 还原，`integrity_check=ok`、blob sha256 一致；v0.2.0 起备份同时包含 `blog-site.tar.gz`（也可 `POST /api/v1/blog/rebuild` 重建）
+ 
+ ## 备份与恢复演练（P1）
+ 
+@@ -189,23 +189,23 @@ deploy/restore-drill.sh
+ deploy/restore-drill.sh deploy/backups/<时间戳>
+ ```
+ 
+-- 本地模式产物：`db.sqlite`、`blobs.tar.gz`、`stats.json`、`SHA256SUMS`。
+-- compose 模式产物：`postgres.sql`（`pg_dump`）、`minio-data.tar.gz`（MinIO 数据卷）、`SHA256SUMS`；`.env` 与主密钥不随备份保存，需离线单独保管。
+-- 恢复演练会执行 `PRAGMA integrity_check`，并逐个比对 `blobs` 表中 sha256 与还原文件内容。
+-- P2 起 `stats.json` 额外统计 `work_projects/work_items/work_links/work_logs/kb_notes/kb_links/blog_posts`；博客静态站（`backend/var/blog-site`）是派生数据，**不入备份**，恢复后调用 `POST /api/v1/blog/rebuild` 或重新发布即可。
+-- **实际演练结果（2026-12-22，本沙箱）**：对 P1 真实数据（`jobs=1`、`blobs=23`、`lib_assets=24`、`tags=4`）执行本地备份并还原到临时目录，`integrity_check=ok`，23 个 blob 的 sha256 全部一致，演练通过；日志见 `dist/p1-backup-drill.log`。
+-- compose 灾难恢复：先恢复 `deploy/.env`，`docker compose up -d postgres minio`，再 `psql` 导入 `postgres.sql`、把 `minio-data.tar.gz` 解回数据卷，最后启动 `backend/worker/frontend`。
++- 本地模式产物：`db.sqlite`、`blobs.tar.gz`、`blog-site.tar.gz`、`stats.json`、`SHA256SUMS`。
++- compose 模式产物：`postgres.sql`（`pg_dump`）、`minio-data.tar.gz`（MinIO 数据卷）、`blog-site.tar.gz`（`blogdist` 卷）、`stats.txt`（各表行数）、`SHA256SUMS`；`.env` 与主密钥不随备份保存，需离线单独保管。
++- 恢复演练会执行 `PRAGMA integrity_check`，逐个比对 `blobs` 表中 sha256 与还原文件内容，并校验 `blog-site.tar.gz` 可读。
++- P2 起 `stats.json` 统计 `work_projects/work_items/work_links/work_logs/kb_notes/kb_links/kb_note_tags/kb_note_assets/blog_posts/blog_post_tags`；博客静态站产物随备份保存（`blog-site.tar.gz`），产物异常时仍可用 `POST /api/v1/blog/rebuild` 重建。
++- **实际演练结果（2026-12-22，本沙箱）**：对 P1 真实数据（`jobs=1`、`blobs=23`、`lib_assets=24`、`tags=4`）执行本地备份并还原到临时目录，`integrity_check=ok`，23 个 blob 的 sha256 全部一致，演练通过；日志见 `dist/p1-backup-drill.log`。P2 复验见 [发布说明 v0.2.0](docs/release-v0.2.0.md)（含 `blog_posts=1` 与 `blog-site.tar.gz` 12 条目校验）。
++- compose 灾难恢复：先恢复 `deploy/.env`，`docker compose up -d postgres minio`，再 `psql` 导入 `postgres.sql`、把 `minio-data.tar.gz` / `blog-site.tar.gz` 解回对应数据卷，最后启动 `backend/worker/frontend`。
+ 
+ ## 已知问题与限制
+ 
+-1. **Docker Compose 未在本沙箱实际启动**（沙箱无 Docker daemon）。rc1 只做了配置静态校验（`docker compose config` / `caddy validate`），镜像构建与容器实跑需在目标机首次部署时完成，详见 [发布说明 v0.1.0-rc1](docs/release-v0.1.0-rc1.md)。
++1. **Docker Compose 未在本沙箱实际启动**（沙箱无 Docker daemon）。v0.2.0 做了配置静态校验（`docker compose config` 含全 profile / `caddy validate` / 干净库迁移 / 备份演练 / CSP 运行检查），镜像构建与容器实跑需在目标机首次部署时完成，详见 [发布说明 v0.2.0](docs/release-v0.2.0.md)。
+ 2. `local` 执行器无隔离，只用于开发与测试；生产必须 `NOBADY_EXECUTOR=docker`。
+ 3. **P1 转换工具只覆盖 Pandoc + LibreOffice**：沙箱无 libvips/ImageMagick/FFmpeg，图片/音视频转换未纳入；`doc/xls/ppt` 旧二进制格式只支持转 PDF。
+ 4. 资料库 P1 只做「上传 + 任务产物归档」；URL 收藏/抓取、集合（`collections` 表已建）接口未开放。
+ 5. 预览仅支持图片、PDF、文本/JSON 四类，超过 `NOBADY_MAX_PREVIEW_BYTES`（默认 20MiB）需下载查看。
+ 6. SSE 的 `cursor` 基于 `job_events.id`，事件表暂未做归档；Redis 缺失时每 0.8s 轮询数据库。
+ 7. 未实现 TOTP 二次验证、API Token（均列入 P1/P4 待办）；备份脚本目前完整验证的是本地 sqlite 模式，compose 模式需在有 Docker 的主机首次实跑。
+-8. **P2 未在本沙箱实跑 Docker/Caddy/PostgreSQL**：compose 只做配置审阅，`caddy validate` 因无 Caddy 二进制未执行；博客公开站的独立域名、CSP 头与只读卷需在目标机首次部署时验证。
++8. **P2 发布准备未实跑 Docker/PostgreSQL**（沙箱无 Docker daemon）：`docker compose config`（含全 profile）、`caddy validate`、干净库迁移、备份/恢复演练、CSP 与站点隔离已用独立二进制与真实 Chromium 验证；镜像构建、容器启动与 Caddy 证书签发仍需目标机首次部署时确认，详见 [发布说明 v0.2.0](docs/release-v0.2.0.md)。
+ 9. 双链出边按 `target_key` 去重（`kb_links` 唯一约束）：`[[B]]` 与 `[[B|别名]]` 共用一条边，别名只在渲染层生效；这与 P2 设计 §8.2 的「出链 3 条」示例措辞不一致，实现以数据模型约束为准。
+ 10. `kb_note_assets` 对 `lib_assets` 有外键，因此**已保存**的资料引用总是 `resolved=true`；`resolved=false` 只出现在 `/kb/preview`（正文引用了不存在的资料）。删除资料后引用行由外键级联清理。
+ 11. 博客静态站构建使用进程内 `asyncio.Lock`，假设单 backend 实例；多实例部署需要分布式锁或专用构建进程。
+diff --git a/backend/app/services/blog_site.py b/backend/app/services/blog_site.py
+index bc4d7c1..a927496 100644
+--- a/backend/app/services/blog_site.py
++++ b/backend/app/services/blog_site.py
+@@ -3,10 +3,13 @@
+ 输出契约见 P2 设计 §6.1：index / posts/<slug>.html / tags/<标签>.html /
+ archive.html / about.html / feed.xml / robots.txt / assets/blog.css。
+ 
+-构建策略：先渲染到同级临时目录，再整体替换正式目录；失败不留下半成品。
++构建策略：先渲染到临时目录，再整体替换正式目录；失败不留下半成品。
++例外：正式目录是容器卷/绑定挂载点时，挂载点无法 rename、父目录通常不可写，
++此时在卷内建临时目录并退化为「清空 + 搬入」（见 `_replace_contents`）。
+ """
+ 
+ import asyncio
++import logging
+ import os
+ import shutil
+ import time
+@@ -28,6 +31,7 @@ from app.services import markdown
+ TEMPLATES_DIR = Path(__file__).resolve().parent.parent / "templates" / "blog"
+ STATIC_DIR = TEMPLATES_DIR
+ _build_lock = asyncio.Lock()
++logger = logging.getLogger(__name__)
+ 
+ 
+ @dataclass(frozen=True)
+@@ -98,7 +102,14 @@ def _write_file(root: Path, relative: str, content: str) -> None:
+ 
+ def _render_and_write(payload: dict[str, Any], dist_dir: Path) -> int:
+     env = _environment()
+-    tmp_dir = dist_dir.parent / f"{dist_dir.name}.tmp-{uuid.uuid4().hex}"
++    # 容器卷/绑定挂载点：不能 rename 挂载点，也不应在父目录（多为 root 只读）建临时目录
++    mounted = dist_dir.exists() and os.path.ismount(dist_dir)
++    if mounted:
++        for stale in dist_dir.glob(".build-*"):
++            shutil.rmtree(stale, ignore_errors=True)
++        tmp_dir = dist_dir / f".build-{uuid.uuid4().hex}"
++    else:
++        tmp_dir = dist_dir.parent / f"{dist_dir.name}.tmp-{uuid.uuid4().hex}"
+     tmp_dir.mkdir(parents=True, exist_ok=False)
+     pages = 0
+     try:
+@@ -140,13 +151,34 @@ def _render_and_write(payload: dict[str, Any], dist_dir: Path) -> int:
+         css = (STATIC_DIR / "blog.css").read_text(encoding="utf-8")
+         _write_file(tmp_dir, "assets/blog.css", css)
+ 
+-        _swap_into_place(tmp_dir, dist_dir)
++        if mounted:
++            _replace_contents(tmp_dir, dist_dir)
++        else:
++            _swap_into_place(tmp_dir, dist_dir)
+     except Exception:
+         shutil.rmtree(tmp_dir, ignore_errors=True)
+         raise
+     return pages
+ 
+ 
++def _replace_contents(tmp_dir: Path, dist_dir: Path) -> None:
++    """挂载点场景下的替换：清空正式目录内容后把新产物搬入（非原子，秒级窗口）。
++
++    挂载点本身无法被 rename（EBUSY），只能改内容；旧的 `.build-*` 残留跳过。
++    """
++    logger.info("静态站目录是挂载点，改用就地替换: %s", dist_dir)
++    for entry in dist_dir.iterdir():
++        if entry.name == tmp_dir.name or entry.name.startswith(".build-"):
++            continue
++        if entry.is_dir() and not entry.is_symlink():
++            shutil.rmtree(entry)
++        else:
++            entry.unlink()
++    for entry in tmp_dir.iterdir():
++        entry.rename(dist_dir / entry.name)
++    tmp_dir.rmdir()
++
++
+ def _swap_into_place(tmp_dir: Path, dist_dir: Path) -> None:
+     dist_dir.parent.mkdir(parents=True, exist_ok=True)
+     backup: Path | None = None
+diff --git a/backend/entrypoint.sh b/backend/entrypoint.sh
+index 2d774de..ab73140 100755
+--- a/backend/entrypoint.sh
++++ b/backend/entrypoint.sh
+@@ -8,6 +8,12 @@ if [ "$(id -u)" = "0" ]; then
+     chown -R appuser:appuser "$NOBADY_JOB_ROOT"
+   fi
+ 
++  # 博客静态站卷（blogdist）由 Docker 以 root 创建，需改为 appuser 可写：
++  # backend 发布/重建时写入，Caddy 侧只读挂载同一卷
++  if [ -n "${NOBADY_BLOG_DIST_DIR:-}" ] && [ -d "$NOBADY_BLOG_DIST_DIR" ]; then
++    chown -R appuser:appuser "$NOBADY_BLOG_DIST_DIR"
++  fi
++
+   # worker 需要访问 /var/run/docker.sock：compose 的 group_add 在 gosu 降权后会丢失，
+   # 这里按 socket 实际 gid 建组并把 appuser 加入，两种机制任一生效即可
+   socket=${DOCKER_SOCKET:-/var/run/docker.sock}
+diff --git a/backend/tests/test_blog_site.py b/backend/tests/test_blog_site.py
+index cb6bfbd..aaa245d 100644
+--- a/backend/tests/test_blog_site.py
++++ b/backend/tests/test_blog_site.py
+@@ -1,7 +1,9 @@
+ """博客静态站：输出文件集合、RSS、未发布不出现、路径穿越防护。"""
+ 
++import os
+ from pathlib import Path
+ 
++import pytest
+ from httpx import AsyncClient
+ 
+ from app.config import get_settings
+@@ -139,3 +141,30 @@ async def test_no_temp_directories_left(authed_client: AsyncClient) -> None:
+         if path.name.startswith(f"{dist.name}.tmp-") or path.name.startswith(f"{dist.name}.old-")
+     ]
+     assert leftovers == []
++
++
++async def test_build_works_when_dist_is_mountpoint(
++    authed_client: AsyncClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
++) -> None:
++    """容器卷挂载点不能 rename、父目录多不可写：应在卷内建临时目录并就地替换。"""
++    settings = get_settings()
++    mount_dir = tmp_path / "blog-mount"
++    mount_dir.mkdir()
++    (mount_dir / "stale.html").write_text("旧文件", encoding="utf-8")
++    monkeypatch.setattr(settings, "blog_dist_dir", mount_dir)
++    real_ismount = os.path.ismount
++    monkeypatch.setattr(
++        blog_site.os.path,
++        "ismount",
++        lambda path: str(path) == str(mount_dir) or real_ismount(path),
++    )
++
++    post = await create_post(authed_client, title="挂载点发布", body_md="正文")
++    published = await authed_client.post(f"/api/v1/blog/posts/{post['id']}/publish")
++    assert published.status_code == 200, published.text
++
++    assert (mount_dir / "index.html").exists()
++    assert (mount_dir / "posts" / f"{post['slug']}.html").exists()
++    assert not (mount_dir / "stale.html").exists()
++    assert list(mount_dir.glob(".build-*")) == []
++    assert [path.name for path in tmp_path.iterdir() if ".tmp-" in path.name] == []
+diff --git a/deploy/.env.example b/deploy/.env.example
+index dd63f30..8857b16 100644
+--- a/deploy/.env.example
++++ b/deploy/.env.example
+@@ -40,6 +40,8 @@ APP_DOMAIN=app.example.com
+ DOCKER_GID=999
+ # compose 模式备份脚本使用的 MinIO 数据卷名（`docker volume ls` 查看）
+ # NOBADY_MINIO_VOLUME=nobady_miniodata
++# compose 模式备份脚本使用的博客静态站卷名（v0.2.0 起随备份打包）
++# NOBADY_BLOG_VOLUME=nobady_blogdist
+ 
+ # ===== 本地开发（backend/.env，不走 compose）=====
+ # NOBADY_ENV=dev
+diff --git a/deploy/Caddyfile b/deploy/Caddyfile
+index 503b542..5750729 100644
+--- a/deploy/Caddyfile
++++ b/deploy/Caddyfile
+@@ -5,6 +5,9 @@
+ 
+ 	header {
+ 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
++		# Next.js 生产构建使用内联引导脚本，antd cssinjs 注入 <style>，故需 'unsafe-inline'；
++		# 其余外链脚本/样式/框架/表单提交目标一律收敛到同源
++		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+ 		X-Content-Type-Options "nosniff"
+ 		X-Frame-Options "DENY"
+ 		Referrer-Policy "no-referrer"
+@@ -27,14 +30,18 @@
+ 	encode zstd gzip
+ 
+ 	header {
++		Strict-Transport-Security "max-age=31536000"
+ 		Content-Security-Policy "default-src 'none'; style-src 'self'; img-src https: data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+ 		X-Content-Type-Options "nosniff"
+ 		Referrer-Policy "no-referrer"
++		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+ 		-Server
+ 	}
+ 
+ 	root * /srv/blog
+ 	file_server {
+ 		index index.html
++		# 构建期的临时目录（.build-*）不应被公开读取
++		hide .build-*
+ 	}
+ }
+diff --git a/deploy/backup.sh b/deploy/backup.sh
+index 840daf9..0e91eb1 100755
+--- a/deploy/backup.sh
++++ b/deploy/backup.sh
+@@ -7,11 +7,14 @@
+ # 环境变量：
+ #   NOBADY_DATABASE_URL / NOBADY_STORAGE_LOCAL_ROOT  本地模式数据源
+ #   SQLITE_BASE_DIR                                  sqlite 相对路径的基准目录（默认 backend/）
++#   NOBADY_BLOG_DIST_DIR                             博客静态站目录（本地模式，默认 backend/var/blog-site）
+ #   BACKUP_ROOT                                      备份根目录（默认 deploy/backups）
+-#   POSTGRES_USER / POSTGRES_DB / NOBADY_MINIO_VOLUME  compose 模式参数
++#   POSTGRES_USER / POSTGRES_DB                                            compose 模式参数
++#   NOBADY_MINIO_VOLUME / NOBADY_BLOG_VOLUME                               compose 模式卷名
+ #
+-# P2 说明：博客静态站（NOBADY_BLOG_DIST_DIR，默认 backend/var/blog-site）不入备份。
+-# 它是 blog_posts 的派生数据，恢复后调用 POST /api/v1/blog/rebuild 即可全量重建。
++# P2 说明：备份包含 P2 新表（pg_dump 全库 / sqlite 全库）与博客静态站产物
++# （compose: blogdist 卷 → blog-site.tar.gz；本地: var/blog-site → blog-site.tar.gz）。
++# 静态站是 blog_posts 的派生数据，产物损坏时可用 POST /api/v1/blog/rebuild 全量重建。
+ set -euo pipefail
+ 
+ REPO_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+@@ -35,6 +38,7 @@ echo "[backup] mode=$BACKUP_MODE dest=$DEST"
+ if [ "$BACKUP_MODE" = "local" ]; then
+   DB_URL=${NOBADY_DATABASE_URL:-sqlite+aiosqlite:///./var/nobady.db}
+   BLOB_ROOT=${NOBADY_STORAGE_LOCAL_ROOT:-./var/blobs}
++  BLOG_DIST=${NOBADY_BLOG_DIST_DIR:-./var/blog-site}
+   BASE_DIR=${SQLITE_BASE_DIR:-$REPO_ROOT/backend}
+ 
+   DB_PATH=$(python3 - "$DB_URL" <<'PY'
+@@ -53,9 +57,13 @@ PY
+     /*) ;;
+     *) BLOB_ROOT="$BASE_DIR/$BLOB_ROOT" ;;
+   esac
++  case "$BLOG_DIST" in
++    /*) ;;
++    *) BLOG_DIST="$BASE_DIR/$BLOG_DIST" ;;
++  esac
+ 
+   [ -f "$DB_PATH" ] || { echo "找不到 sqlite 数据库：$DB_PATH" >&2; exit 1; }
+-  echo "[backup] sqlite=$DB_PATH blobs=$BLOB_ROOT"
++  echo "[backup] sqlite=$DB_PATH blobs=$BLOB_ROOT blog=$BLOG_DIST"
+ 
+   cp "$DB_PATH" "$DEST/db.sqlite"
+   if [ -d "$BLOB_ROOT" ]; then
+@@ -65,6 +73,13 @@ PY
+     tar czf "$DEST/blobs.tar.gz" -C "$DEST/empty-blobs" .
+     rmdir "$DEST/empty-blobs"
+   fi
++  FILES=(db.sqlite blobs.tar.gz)
++  if [ -d "$BLOG_DIST" ]; then
++    tar czf "$DEST/blog-site.tar.gz" -C "$BLOG_DIST" .
++    FILES+=(blog-site.tar.gz)
++  else
++    echo "[backup] 未找到静态站目录 $BLOG_DIST，跳过 blog-site.tar.gz（恢复后可重建）"
++  fi
+ 
+   python3 - "$DB_PATH" > "$DEST/stats.json" <<'PY'
+ import json
+@@ -88,7 +103,10 @@ for table in (
+     "work_logs",
+     "kb_notes",
+     "kb_links",
++    "kb_note_tags",
++    "kb_note_assets",
+     "blog_posts",
++    "blog_post_tags",
+ ):
+     try:
+         counts[table] = conn.execute(f"select count(*) from {table}").fetchone()[0]
+@@ -97,7 +115,7 @@ for table in (
+ print(json.dumps({"tables": tables, "counts": counts}, ensure_ascii=False, indent=2))
+ PY
+ 
+-  (cd "$DEST" && sha256sum db.sqlite blobs.tar.gz stats.json > SHA256SUMS)
++  (cd "$DEST" && sha256sum "${FILES[@]}" stats.json > SHA256SUMS)
+ else
+   cd "$REPO_ROOT/deploy"
+   if [ -f .env ]; then
+@@ -109,11 +127,27 @@ else
+   COMPOSE=(docker compose -f "$REPO_ROOT/deploy/docker-compose.yml")
+   "${COMPOSE[@]}" exec -T postgres pg_dump \
+     -U "${POSTGRES_USER:-nobady}" "${POSTGRES_DB:-nobady}" > "$DEST/postgres.sql"
++  # 表行数快照（含 P2 表；pg_stat_user_tables 对 P1 库同样可用，方便升级前备份）
++  "${COMPOSE[@]}" exec -T postgres psql \
++    -U "${POSTGRES_USER:-nobady}" -d "${POSTGRES_DB:-nobady}" -At -F $'\t' \
++    -c "select relname, n_live_tup from pg_stat_user_tables order by relname" \
++    > "$DEST/stats.txt"
+   docker run --rm \
+     -v "${NOBADY_MINIO_VOLUME:-nobady_miniodata}:/data:ro" \
+     -v "$DEST":/backup \
+     alpine:3.20 tar czf /backup/minio-data.tar.gz -C /data .
+-  (cd "$DEST" && sha256sum postgres.sql minio-data.tar.gz > SHA256SUMS)
++  FILES=(postgres.sql minio-data.tar.gz stats.txt)
++  BLOG_VOLUME=${NOBADY_BLOG_VOLUME:-nobady_blogdist}
++  if docker volume inspect "$BLOG_VOLUME" >/dev/null 2>&1; then
++    docker run --rm \
++      -v "$BLOG_VOLUME:/data:ro" \
++      -v "$DEST":/backup \
++      alpine:3.20 tar czf /backup/blog-site.tar.gz -C /data .
++    FILES+=(blog-site.tar.gz)
++  else
++    echo "[backup] 警告：未找到静态站卷 $BLOG_VOLUME，跳过 blog-site.tar.gz（恢复后可重建）" >&2
++  fi
++  (cd "$DEST" && sha256sum "${FILES[@]}" > SHA256SUMS)
+   echo "[backup] 注意：主密钥与 deploy/.env 不随本备份保存，请离线单独保管"
+ fi
+ 
+diff --git a/deploy/docker-compose.yml b/deploy/docker-compose.yml
+index 8002489..3b09675 100644
+--- a/deploy/docker-compose.yml
++++ b/deploy/docker-compose.yml
+@@ -113,7 +113,7 @@ services:
+   backend:
+     build:
+       context: ../backend
+-    image: nobady/backend:0.1.0
++    image: nobady/backend:0.2.0
+     restart: unless-stopped
+     logging: *default-logging
+     command:
+@@ -147,7 +147,7 @@ services:
+   worker:
+     build:
+       context: ../backend
+-    image: nobady/backend:0.1.0
++    image: nobady/backend:0.2.0
+     restart: unless-stopped
+     logging: *default-logging
+     command: ["python", "-m", "app.worker"]
+@@ -170,6 +170,7 @@ services:
+       context: ../frontend
+       args:
+         NOBADY_API_INTERNAL_URL: http://backend:8000
++    image: nobady/frontend:0.2.0
+     restart: unless-stopped
+     logging: *default-logging
+     ports:
+diff --git a/deploy/restore-drill.sh b/deploy/restore-drill.sh
+index fe73f48..489631c 100755
+--- a/deploy/restore-drill.sh
++++ b/deploy/restore-drill.sh
+@@ -42,8 +42,21 @@ if integrity != "ok":
+     raise SystemExit(f"[drill] FAIL: integrity_check={integrity}")
+ 
+ counts = {}
+-for table in ("jobs", "blobs", "lib_assets", "tags"):
+-    counts[table] = conn.execute(f"select count(*) from {table}").fetchone()[0]
++for table in (
++    "jobs",
++    "blobs",
++    "lib_assets",
++    "tags",
++    "work_projects",
++    "work_items",
++    "kb_notes",
++    "blog_posts",
++    "blog_post_tags",
++):
++    try:
++        counts[table] = conn.execute(f"select count(*) from {table}").fetchone()[0]
++    except sqlite3.Error:
++        counts[table] = None
+ 
+ checked = 0
+ missing = []
+@@ -64,4 +77,11 @@ print(f"[drill] integrity_check=ok counts={counts} blobs_verified={checked}")
+ print("[drill] PASS：数据库完整、blob 哈希全部一致")
+ PY
+ 
++if [ -f "$BACKUP_DIR/blog-site.tar.gz" ]; then
++  entries=$(tar tzf "$BACKUP_DIR/blog-site.tar.gz" | wc -l)
++  echo "[drill] blog-site.tar.gz 可读，条目=$entries（静态站为派生数据，产物异常可用 POST /api/v1/blog/rebuild 重建）"
++else
++  echo "[drill] 未包含 blog-site.tar.gz（旧备份或静态站未生成，恢复后重建即可）"
++fi
++
+ echo "[drill] 恢复目录保留在 $TARGET（可手动删除）"
+diff --git a/docs/release-v0.2.0.md b/docs/release-v0.2.0.md
+index c354928..5ce9fc1 100644
+--- a/docs/release-v0.2.0.md
++++ b/docs/release-v0.2.0.md
+@@ -1,8 +1,10 @@
+ # 发布说明 v0.2.0（P2：工作中心 / 知识库 / 博客）
+ 
+-发布日期：2026-12-22
++发布日期：2026-12-22　发布准备完成：2026-12-23
+ 分支：`feature/p2-core`（基于 `feature/p1-mvp` @ `ac42e21`）
++代码基线：`91ed0e8`（P2 验收通过）；本次发布准备在其之上追加 4 个部署修复 + 文档更新
+ 运行时版本号：`NOBADY_VERSION=0.2.0`（`GET /api/v1/health` 返回）
++镜像 tag：`nobady/backend:0.2.0`、`nobady/frontend:0.2.0`（runner 镜像仍为 `0.1`）
+ 
+ ## 1. 版本定位
+ 
+@@ -47,6 +49,15 @@ P2 只做「记录与沉淀」，**没有任何执行、扫描、抓取能力**
+ - `deploy/.env.example`、`backend/.env.example`：补齐 P2 变量与说明。
+ - `deploy/backup.sh`：`stats.json` 统计新增 P2 表；注释说明静态站为派生数据、恢复后重建。
+ 
++### 发布准备修复（部署审查发现，本次追加）
++
++| 提交 | 类型 | 内容 |
++|---|---|---|
++| `1eaa042` | fix(backend) | **静态站发布在容器里必然失败**：`/srv/blog` 是卷挂载点，无法 rename（EBUSY），且临时目录建在 root 属主的 `/srv`。改为挂载点时在卷内建 `.build-*` 临时目录并「清空 + 搬入」，非挂载点保持原子替换；新增回归测试 |
++| `f6a8109` | fix(deploy) | **blogdist 卷属主**：Docker 以 root 创建卷，backend 以 appuser 运行不可写；entrypoint 在 root 阶段 chown 给 appuser（Caddy 侧仍只读）。同时镜像 tag 对齐 `0.2.0`，并给 frontend 补 `nobady/frontend:0.2.0` |
++| `ec6f146` | fix(deploy) | **备份覆盖 P2**：本地/compose 模式均产出 `blog-site.tar.gz`（compose 缺卷时告警跳过）、compose 增加 `stats.txt`；`restore-drill` 容错读取 P2 表计数并校验静态站包可读 |
++| `2690a1d` | feat(deploy) | **CSP 与公开站加固**：平台站新增 CSP（`'unsafe-inline'` 仅为 Next 内联脚本/antd cssinjs 所需），博客站补 HSTS/Permissions-Policy，`file_server` 隐藏 `.build-*`；隔离边界不变（无反代/无 Cookie/无 `/api`） |
++
+ ## 3. 数据与迁移
+ 
+ - 新表共 10 张；`work_links` 使用 `CHECK ((project_id IS NULL) <> (item_id IS NULL))` 与两个部分唯一索引（`uq_work_links_item` / `uq_work_links_project`）。
+@@ -61,7 +72,7 @@ P2 只做「记录与沉淀」，**没有任何执行、扫描、抓取能力**
+ ```bash
+ cd deploy
+ # 1) 合并 .env.example 中新增的 P2 变量（至少 BLOG_DOMAIN / NOBADY_BLOG_BASE_URL）
+-# 2) 首次升级前备份
++# 2) 首次升级前备份（含 P2 表；有 blogdist 卷时同时打包静态站）
+ ./backup.sh
+ # 3) 拉取新镜像/代码后重建
+ docker compose up -d --build          # backend 启动时自动 alembic upgrade head
+@@ -69,8 +80,9 @@ docker compose up -d --build          # backend 启动时自动 alembic upgrade
+ docker compose --profile proxy up -d caddy
+ ```
+ 
+-- `blogdist` 为命名卷；若使用宿主目录挂载，请保证 backend 可写、caddy 只读。
+-- 升级后打开 `/blog`，点击「重建静态站」验证 `dist_dir` 可写。
++- `blogdist` 为命名卷，只有 backend 可写（entrypoint 会 chown 给 appuser）、Caddy 只读；若改用宿主目录挂载，同样保证 backend 可写、caddy 只读。
++- 升级后打开 `/blog`，点击「重建静态站」验证 `dist_dir` 可写；公开站 `https://<BLOG_DOMAIN>/` 应返回 200。
++- 备份卷名如与默认不同：`NOBADY_MINIO_VOLUME` / `NOBADY_BLOG_VOLUME`（默认 `nobady_miniodata` / `nobady_blogdist`）。
+ 
+ ### 本地（sqlite）
+ 
+@@ -85,7 +97,9 @@ cd ../frontend && pnpm install && pnpm dev
+ cd ../backend && python3 -m http.server 8081 --directory var/blog-site
+ ```
+ 
+-## 5. 验证结果（本沙箱，2026-12-22）
++## 5. 验证结果
++
++### 5.1 业务验收（2026-12-22，P2 交付时）
+ 
+ 无 Docker daemon，使用 sqlite + local 存储 + 本地静态服务器 + 无头 Chrome：
+ 
+@@ -100,36 +114,90 @@ cd ../backend && python3 -m http.server 8081 --directory var/blog-site
+ | 前端 lint/typecheck/test/build | 通过（14 个单测，20 条路由） |
+ | 无头 Chrome 端到端 | **18/18 通过**，控制台错误 0（`dist/p2-ui-verification.log`，截图 `dist/p2-ui/`） |
+ | 备份 + 恢复演练 | `integrity_check=ok`，blob sha256 一致（P2 数据） |
+-| 验收缺陷 D-01 | 已修复：P2 时间戳改为应用层微秒写入（sqlite `CURRENT_TIMESTAMP` 仅秒级）+ 分页测试改全量断言；`test_search_and_pagination` 连续 10 次通过 |
++| 验收缺陷 D-01 | 已修复：P2 时间戳改为应用层微秒写入 + 分页测试改全量断言 |
++
++### 5.2 发布准备复验（2026-12-23，本次）
++
++本沙箱**无 Docker daemon**（`docker` 命令不存在），因此镜像构建与容器实跑未执行；
++下表中的配置校验、迁移、质量门禁、备份演练与 CSP/隔离检查均为**真实执行**，未使用推断结果。
++
++| 项目 | 方式 | 结果 |
++|---|---|---|
++| `docker compose config`（默认 profile） | Compose v5.8.1 独立二进制 + `deploy/.env.example` | 通过 |
++| `docker compose config`（`--profile '*'`） | 同上（含 caddy / runners） | 通过 |
++| 必填变量缺失 | 空 env 文件运行 `config` | 按预期失败并提示「请在 deploy/.env 设置 …」 |
++| `caddy validate` | Caddy v2.11.9，`APP_DOMAIN`/`BLOG_DOMAIN` 注入 | `Valid configuration` |
++| 运维脚本语法 | `bash -n backup.sh restore-drill.sh entrypoint.sh` | 通过 |
++| 干净库迁移 | 新建 sqlite 跑 `alembic upgrade head` | 26 张表，10 张 P2 表全部存在 |
++| 后端质量门禁 | ruff / format / mypy / `pytest -q` | 通过，**84 passed**（含新增挂载点回归测试） |
++| 前端质量门禁 | `pnpm lint` / `typecheck` / `test` / `build` | 通过（14 单测；22 条路由构建成功，15 个静态页预渲染） |
++| 备份（本地模式，真实 P2 数据） | `deploy/backup.sh` | 产出 `db.sqlite`/`blobs.tar.gz`/`blog-site.tar.gz`/`stats.json`/`SHA256SUMS`；stats 含 `blog_posts=1`、`blog_post_tags=1` |
++| 恢复演练 | `deploy/restore-drill.sh` | `integrity_check=ok`、PASS；`blog-site.tar.gz` 12 条目可读 |
++| 博客发布链路 | 本地 backend + 真实发布 `p2-deploy-check` | 200，生成 5 个页面（index/post/tag/archive/about/feed/css/robots） |
++| CSP 与页面渲染 | Caddy 2.11.9 + Next standalone + Chromium 157（CDP 采集 console/CSP） | `/login` `/library` `/knowledge` `/blog` `/work` `/jobs` + 博客首页/文章页：**控制台错误 0、CSP 违规 0**，已登录页面正常渲染 |
++| 公开站隔离 | curl 经 Caddy | 博客 `Content-Security-Policy`/HSTS 生效、`/api/v1/health` → **404**、响应 **无 `Set-Cookie`**、`-Server` 生效 |
++
++**仍未验证（需目标机执行）**：镜像构建（backend/frontend/runner-*）、`docker compose up` 容器启动与
++healthcheck 收敛、`blogdist` 卷在真实 Docker 下的属主与只读挂载、Caddy 证书签发（ACME/DNS）、
++`docker compose` 模式的 `pg_dump` + 卷打包备份。
+ 
+ ## 6. 回滚
+ 
+-1. 先备份：`deploy/backup.sh`。
+-2. 代码回退到 `v0.1.0-rc1` 镜像/提交。
+-3. 数据库：`alembic downgrade 0002_library`（会删除 P2 的 10 张表与数据）。
++1. 先备份：`deploy/backup.sh`（v0.2.0 起含 `blog-site.tar.gz`；仍可用 `POST /api/v1/blog/rebuild` 重建）。
++2. 代码/镜像回退到 `v0.1.0-rc1`（提交 `ac42e21`，镜像 `nobady/backend:0.1.0`）。
++3. 数据库：`alembic downgrade 0002_library`（会删除 P2 的 10 张表与数据，执行前必须已完成备份）。
+ 4. 清理静态站：删除 `blogdist` 卷或 `backend/var/blog-site`。
+ 5. 移除 Caddy 的 `BLOG_DOMAIN` 站点块与只读卷（否则空目录返回 404）。
+ 
+ ## 7. 已知问题与限制
+ 
+-1. **未实跑 Docker / Caddy / PostgreSQL**：`docker compose config` 与 `caddy validate` 未在本沙箱执行（无 Docker/Caddy 二进制）；需目标机首次部署验证。
+-2. 双链出边按 `target_key` 去重：`[[B]]` 与 `[[B|别名]]` 只保留一条边，别名在渲染层生效；P2 设计 §8.2 的「出链 3 条」示例按数据模型约束收敛为 2 条。
+-3. `kb_note_assets` 外键保证已保存引用必然 `resolved=true`；`resolved=false` 只出现在 `/kb/preview`。
+-4. 静态站构建锁为进程内 `asyncio.Lock`，仅支持单 backend 实例；多实例需分布式锁或独立构建进程。
+-5. 中文标题无法生成 ASCII slug，自动回退为 `note-<id8>`；发布后 slug 锁定，需要更友好的 URL 应在草稿阶段手填。
+-6. 工作中心前端第三个 Tab 为「工作日志」（契约没有全局引用列表端点），引用在项目详情「资料」Tab 内分组展示。
+-7. 博客公开站的标签页文件名使用原始标签（拒绝 `/`、`\`、`..`、控制字符）；非法标签仍显示为纯文本标签但不生成页面。
+-8. 公开站无评论、搜索、分页（首页仅最近 20 篇，另有归档页）；RSS 仅在配置 `NOBADY_BLOG_BASE_URL` 时输出绝对链接。
+-9. P1 表（`blobs`/`lib_assets`/`jobs` 等）仍使用数据库 `CURRENT_TIMESTAMP`（秒级）；P2 表已改为应用层微秒时间戳，后续如需统一可单独迁移。
++1. **未实跑 Docker / PostgreSQL**（沙箱无 Docker daemon）：`docker compose config`（含全 profile）、`caddy validate`、迁移、备份演练、CSP 与公开站隔离已真实执行；镜像构建、容器启动、Caddy 证书签发需目标机首次部署验证。
++2. 静态站在卷挂载点场景下改为「清空 + 搬入」，替换过程有秒级非原子窗口（单用户博客可接受）；本地开发路径仍为原子替换。
++3. 双链出边按 `target_key` 去重：`[[B]]` 与 `[[B|别名]]` 只保留一条边，别名在渲染层生效；P2 设计 §8.2 的「出链 3 条」示例按数据模型约束收敛为 2 条。
++4. `kb_note_assets` 外键保证已保存引用必然 `resolved=true`；`resolved=false` 只出现在 `/kb/preview`。
++5. 静态站构建锁为进程内 `asyncio.Lock`，仅支持单 backend 实例；多实例需分布式锁或独立构建进程。
++6. 中文标题无法生成 ASCII slug，自动回退为 `note-<id8>`；发布后 slug 锁定，需要更友好的 URL 应在草稿阶段手填。
++7. 工作中心前端第三个 Tab 为「工作日志」（契约没有全局引用列表端点），引用在项目详情「资料」Tab 内分组展示。
++8. 博客公开站的标签页文件名使用原始标签（拒绝 `/`、`\`、`..`、控制字符）；非法标签仍显示为纯文本标签但不生成页面。
++9. 公开站无评论、搜索、分页（首页仅最近 20 篇，另有归档页）；RSS 仅在配置 `NOBADY_BLOG_BASE_URL` 时输出绝对链接。
++10. P1 表（`blobs`/`lib_assets`/`jobs` 等）仍使用数据库 `CURRENT_TIMESTAMP`（秒级）；P2 表已改为应用层微秒时间戳，后续如需统一可单独迁移。
++11. 平台站 CSP 中 `script-src`/`style-src` 含 `'unsafe-inline'`（Next 内联引导脚本与 antd cssinjs 的现状约束），若要收紧需改用 nonce/hash 方案；博客站 CSP 已是 `default-src 'none'`。
+ 
+ ## 8. 首次部署检查清单
+ 
+-- [ ] `deploy/.env` 已合并 P2 变量，`NOBADY_SECRET_KEY` 未复用示例值
+-- [ ] 升级前备份完成，且 `restore-drill.sh` 通过
+-- [ ] `alembic upgrade head` 成功（backend 启动日志无迁移错误）
+-- [ ] `blogdist` 卷可写（发布测试文章后出现 `index.html`）
+-- [ ] `BLOG_DOMAIN` 解析正确，Caddy 能签发证书
+-- [ ] 公开站响应无 `Set-Cookie`、`/api/v1/*` 返回 404
+-- [ ] 发布含 `asset://` 的文章被 409 拒绝
+-- [ ] 下线文章后公开站返回 404，首页/RSS 不再出现
++环境与密钥
++- [ ] `deploy/.env` 已合并 P2 变量（`BLOG_DOMAIN` / `NOBADY_BLOG_BASE_URL` / `NOBADY_BLOG_*`），`NOBADY_SECRET_KEY` 未复用示例值
++- [ ] `.env` 未入库；密钥与后台口令离线另存（备份不含 `.env`）
++- [ ] `NOBADY_COOKIE_SECURE=true`（走 HTTPS 时）、`NOBADY_VERSION=0.2.0`
++
++升级前
++- [ ] 升级前备份完成（`./backup.sh`），`restore-drill.sh` 通过
++- [ ] 已记录回滚点：`ac42e21` / `nobady/backend:0.1.0`，并确认 `downgrade 0002_library` 会删 P2 数据
++
++部署与数据
++- [ ] `docker compose config` 与 `caddy validate` 在目标机通过
++- [ ] 镜像 tag 正确：`nobady/backend:0.2.0`、`nobady/frontend:0.2.0`
++- [ ] `alembic upgrade head` 成功（backend 日志无迁移错误；`/health/ready` 为 ok，`version=0.2.0`）
++- [ ] `blogdist` 卷属主为 appuser（backend 可写）、Caddy 只读挂载
++- [ ] 发布测试文章后 `/srv/blog/index.html` 出现，「重建静态站」返回 200
++
++公开站与安全
++- [ ] `BLOG_DOMAIN` 解析正确，Caddy 能签发证书（80/443 可达）
++- [ ] 公开站响应无 `Set-Cookie`、`/api/v1/*` 返回 404、`Server` 头已移除
++- [ ] 平台站与博客站 CSP/HSTS 响应头与 `deploy/Caddyfile` 一致
++- [ ] 发布含 `asset://` 的文章被 409 拒绝；下线文章后公开站与首页/RSS 均不再出现
++- [ ] 备份再次实跑（compose 模式）并校验 `SHA256SUMS` 含 `postgres.sql`/`minio-data.tar.gz`/`blog-site.tar.gz`/`stats.txt`
+ - [ ] `/work` 与 `/knowledge` 在移动端宽度下可用（1440 宽已验收）
++
++## 9. 发布物
++
++- Git bundle：`dist/nobady-v0.2.0.bundle`（`--branches`，含 `feature/p2-core` 等全部分支历史）
++- 发布准备补丁：`dist/v0.2.0.patch`（`91ed0e8..HEAD`，即本次部署修复与文档更新）
++- 生成命令：
++
++```bash
++git bundle create dist/nobady-v0.2.0.bundle --branches
++git diff 91ed0e8..HEAD > dist/v0.2.0.patch
++```
++
++> 本次未推送远程、未改动 `main`、未强推。
