@@ -4,6 +4,14 @@ name: nobady
 # - 所有端口默认只绑定 127.0.0.1，私用平台通过 Tailscale/WireGuard 或 Caddy 访问
 # - worker 需要 docker.sock 来启动一次性工具容器（等价宿主 root 权限，见架构文档 D5 风险说明）
 # - 生产建议改用 rootless Podman 或极薄执行代理，P0 先保证可用
+# - job 目录必须是「宿主路径 == 容器路径」的绑定挂载：worker 把 job 目录原样传给 docker run，
+#   若用命名卷（容器内 /var/lib/nobady/jobs），宿主上没有该路径，工具容器会挂到空目录
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
 
 x-backend-env: &backend-env
   NOBADY_ENV: prod
@@ -86,7 +94,9 @@ services:
   backend:
     build:
       context: ../backend
+    image: nobady/backend:0.1.0
     restart: unless-stopped
+    logging: *default-logging
     command:
       - /bin/sh
       - -c
@@ -96,7 +106,8 @@ services:
     volumes:
       - ../ext:/ext:ro
       - ../runners:/runners:ro
-      - jobdata:/var/lib/nobady/jobs
+      # 两侧使用同一变量，保证宿主路径与容器路径一致（docker run 的 -v 由宿主解析）
+      - ${NOBADY_JOB_ROOT:-/var/lib/nobady/jobs}:${NOBADY_JOB_ROOT:-/var/lib/nobady/jobs}
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
@@ -115,14 +126,17 @@ services:
   worker:
     build:
       context: ../backend
+    image: nobady/backend:0.1.0
     restart: unless-stopped
+    logging: *default-logging
     command: ["python", "-m", "app.worker"]
     environment:
       <<: *backend-env
+      DOCKER_GID: ${DOCKER_GID:-999}
     volumes:
       - ../ext:/ext:ro
       - ../runners:/runners:ro
-      - jobdata:/var/lib/nobady/jobs
+      - ${NOBADY_JOB_ROOT:-/var/lib/nobady/jobs}:${NOBADY_JOB_ROOT:-/var/lib/nobady/jobs}
       - /var/run/docker.sock:/var/run/docker.sock
     group_add:
       - "${DOCKER_GID:-999}"
