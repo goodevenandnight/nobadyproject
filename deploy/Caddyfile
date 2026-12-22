@@ -20,3 +20,21 @@
 
 	reverse_proxy frontend:3000
 }
+
+# 博客公开站：独立主机名 + 纯静态文件（P2 §6.4）
+# 只做 root + file_server，不 reverse_proxy、无 Cookie、无 /api；静态产物由 backend 发布时写入
+{$BLOG_DOMAIN:blog.example.com} {
+	encode zstd gzip
+
+	header {
+		Content-Security-Policy "default-src 'none'; style-src 'self'; img-src https: data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+
+	root * /srv/blog
+	file_server {
+		index index.html
+	}
+}

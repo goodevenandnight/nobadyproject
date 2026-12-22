@@ -31,7 +31,17 @@ x-backend-env: &backend-env
   NOBADY_KEEP_JOB_DIRS: ${NOBADY_KEEP_JOB_DIRS:-false}
   # 留有值时用该地址生成预签名 URL（需浏览器可达）；留空则由后端流式转发下载
   NOBADY_S3_PUBLIC_ENDPOINT_URL: ${NOBADY_S3_PUBLIC_ENDPOINT_URL:-}
-  NOBADY_VERSION: ${NOBADY_VERSION:-0.1.0-rc1}
+  NOBADY_VERSION: ${NOBADY_VERSION:-0.2.0}
+  # P2：工作中心/知识库/博客
+  NOBADY_TIMEZONE: ${NOBADY_TIMEZONE:-Asia/Shanghai}
+  NOBADY_BLOG_ENABLED: ${NOBADY_BLOG_ENABLED:-true}
+  # 博客静态产物写入共享卷；Caddy 以只读方式提供 blog.<domain>
+  NOBADY_BLOG_DIST_DIR: /srv/blog
+  NOBADY_BLOG_BASE_URL: ${NOBADY_BLOG_BASE_URL:-}
+  NOBADY_BLOG_SITE_TITLE: ${NOBADY_BLOG_SITE_TITLE:-Nobady Blog}
+  NOBADY_BLOG_SITE_DESCRIPTION: ${NOBADY_BLOG_SITE_DESCRIPTION:-}
+  NOBADY_BLOG_AUTHOR: ${NOBADY_BLOG_AUTHOR:-}
+  NOBADY_BLOG_ABOUT_MD: ${NOBADY_BLOG_ABOUT_MD:-}
   NOBADY_EXECUTOR: docker
   NOBADY_JOB_ROOT: ${NOBADY_JOB_ROOT:-/var/lib/nobady/jobs}
   NOBADY_TOOLS_DIR: /ext
@@ -117,6 +127,8 @@ services:
       - ../runners:/runners:ro
       # 两侧使用同一变量，保证宿主路径与容器路径一致（docker run 的 -v 由宿主解析）
       - ${NOBADY_JOB_ROOT:-/var/lib/nobady/jobs}:${NOBADY_JOB_ROOT:-/var/lib/nobady/jobs}
+      # 博客静态站：只有 backend（API 进程）可写，Caddy 只读挂载同一卷
+      - blogdist:/srv/blog
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
@@ -199,8 +211,11 @@ services:
       - "443:443"
     environment:
       APP_DOMAIN: ${APP_DOMAIN:-app.example.com}
+      BLOG_DOMAIN: ${BLOG_DOMAIN:-blog.example.com}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # 博客静态站只读：Caddy 不反代平台、不接触数据库/会话
+      - blogdist:/srv/blog:ro
       - caddydata:/data
       - caddyconfig:/config
     depends_on:
@@ -213,5 +228,6 @@ volumes:
   pgdata:
   redisdata:
   miniodata:
+  blogdist:
   caddydata:
   caddyconfig:

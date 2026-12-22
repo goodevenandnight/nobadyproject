@@ -9,6 +9,9 @@
 #   SQLITE_BASE_DIR                                  sqlite 相对路径的基准目录（默认 backend/）
 #   BACKUP_ROOT                                      备份根目录（默认 deploy/backups）
 #   POSTGRES_USER / POSTGRES_DB / NOBADY_MINIO_VOLUME  compose 模式参数
+#
+# P2 说明：博客静态站（NOBADY_BLOG_DIST_DIR，默认 backend/var/blog-site）不入备份。
+# 它是 blog_posts 的派生数据，恢复后调用 POST /api/v1/blog/rebuild 即可全量重建。
 set -euo pipefail
 
 REPO_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -73,7 +76,20 @@ tables = [row[0] for row in conn.execute(
     "select name from sqlite_master where type='table' order by name"
 )]
 counts = {}
-for table in ("jobs", "blobs", "lib_assets", "tags", "audit_events"):
+for table in (
+    "jobs",
+    "blobs",
+    "lib_assets",
+    "tags",
+    "audit_events",
+    "work_projects",
+    "work_items",
+    "work_links",
+    "work_logs",
+    "kb_notes",
+    "kb_links",
+    "blog_posts",
+):
     try:
         counts[table] = conn.execute(f"select count(*) from {table}").fetchone()[0]
     except sqlite3.Error:
