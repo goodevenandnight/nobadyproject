@@ -14,7 +14,7 @@ from app.api.assets import asset_out
 from app.config import get_settings
 from app.db import get_session, get_session_factory
 from app.deps import Principal, get_current_principal
-from app.errors import BadRequestError, NotFoundError
+from app.errors import BadRequestError, NotFoundError, PayloadTooLargeError
 from app.models import Job, JobEvent, JobStatus
 from app.schemas import (
     ArchiveRequest,
@@ -58,11 +58,17 @@ async def create_job(
     except ToolParamError as exc:
         raise BadRequestError("invalid_params", str(exc), details=exc.details) from exc
 
+    if not manifest.accepts_mime(file.content_type):
+        raise BadRequestError(
+            "invalid_params",
+            f"文件类型不在工具允许范围内: {file.content_type or '未知'}",
+            details={"accept": manifest.inputs[0].accept},
+        )
+
     limit = manifest.max_input_bytes(settings.max_upload_bytes)
     content = await file.read(limit + 1)
     if len(content) > limit:
-        raise BadRequestError(
-            "payload_too_large",
+        raise PayloadTooLargeError(
             f"文件超过该工具上限（{limit} 字节）",
             details={"limit": limit},
         )

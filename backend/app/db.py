@@ -29,7 +29,7 @@ def get_engine() -> AsyncEngine:
         settings = get_settings()
         if settings.is_sqlite:
             # sqlite 连接串里的相对路径以进程 cwd 为准，这里统一建目录避免首次启动失败
-            _ensure_sqlite_dir(settings.database_url)
+            ensure_sqlite_dir(settings.database_url)
         _engine = create_async_engine(settings.database_url, future=True, **_engine_kwargs())
     return _engine
 
@@ -58,7 +58,8 @@ async def dispose_engine() -> None:
     _session_factory = None
 
 
-def _ensure_sqlite_dir(url: str) -> None:
+def ensure_sqlite_dir(url: str) -> None:
+    """确保 sqlite 文件所在目录存在（alembic 与 API 共用）。"""
     from pathlib import Path
 
     raw = url.split("///", 1)[-1]

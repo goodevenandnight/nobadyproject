@@ -116,6 +116,20 @@ class ToolManifest(BaseModel):
         declared = self.inputs[0].max_size if self.inputs else None
         return min(declared, fallback) if declared else fallback
 
+    def accepts_mime(self, mime: str | None) -> bool:
+        """按 inputs[0].accept 校验上传 MIME；支持 */* 与 type/* 通配。"""
+        patterns = self.inputs[0].accept if self.inputs else []
+        if not patterns:
+            return True
+        candidate = (mime or "application/octet-stream").split(";", 1)[0].strip().lower()
+        for pattern in patterns:
+            rule = pattern.strip().lower()
+            if rule in {"*/*", candidate}:
+                return True
+            if rule.endswith("/*") and candidate.startswith(rule[:-1]):
+                return True
+        return False
+
 
 def _version_tuple(value: str) -> tuple[int, ...]:
     parts: list[int] = []

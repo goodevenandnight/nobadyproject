@@ -15,7 +15,7 @@ inputs:
   - name: src
     type: file
     accept:
-      - application/octet-stream
+      - "*/*"
     max_size: 52428800
 params:
   type: object

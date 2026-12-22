@@ -21,6 +21,7 @@ inputs:
       - application/rtf
       - application/epub+zip
       - application/vnd.oasis.opendocument.text
+      - application/octet-stream
       - text/markdown
       - text/html
       - text/plain

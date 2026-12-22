@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import Settings, get_settings
 from app.db import get_session
 from app.deps import Principal, get_current_principal
-from app.errors import AppError, BadRequestError, NotFoundError
+from app.errors import AppError, BadRequestError, NotFoundError, PayloadTooLargeError
 from app.models import Blob, LibAsset
 from app.schemas import (
     AssetCreatedOut,
@@ -98,9 +98,7 @@ async def upload_asset(
     limit = settings.max_upload_bytes
     content = await file.read(limit + 1)
     if len(content) > limit:
-        raise BadRequestError(
-            "payload_too_large", f"文件超过上传上限（{limit} 字节）", details={"limit": limit}
-        )
+        raise PayloadTooLargeError(f"文件超过上传上限（{limit} 字节）", details={"limit": limit})
     asset, deduplicated = await library.create_upload_asset(
         session,
         get_storage(),
@@ -128,6 +126,7 @@ async def list_assets(
     tag: Annotated[str | None, Query(max_length=32)] = None,
     kind: Annotated[str | None, Query(pattern="^(file|url)$")] = None,
     source_type: Annotated[str | None, Query(pattern="^(upload|archive|url)$")] = None,
+    source_job_id: Annotated[uuid.UUID | None, Query()] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> AssetListOut:
@@ -138,6 +137,7 @@ async def list_assets(
         tag=tag,
         kind=kind,
         source_type=source_type,
+        source_job_id=source_job_id,
         limit=limit,
         offset=offset,
     )

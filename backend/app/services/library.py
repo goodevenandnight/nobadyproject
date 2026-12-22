@@ -228,12 +228,15 @@ def _filters(
     tag: str | None,
     kind: str | None,
     source_type: str | None,
+    source_job_id: uuid.UUID | None,
 ) -> list[Any]:
     filters: list[Any] = []
     if kind:
         filters.append(LibAsset.kind == kind)
     if source_type:
         filters.append(LibAsset.source_type == source_type)
+    if source_job_id:
+        filters.append(LibAsset.source_job_id == source_job_id)
     if tag:
         filters.append(
             LibAsset.id.in_(
@@ -267,10 +270,17 @@ async def list_assets(
     tag: str | None,
     kind: str | None,
     source_type: str | None,
+    source_job_id: uuid.UUID | None,
     limit: int,
     offset: int,
 ) -> tuple[list[tuple[LibAsset, Blob | None]], int]:
-    filters = _filters(q=q, tag=tag, kind=kind, source_type=source_type)
+    filters = _filters(
+        q=q,
+        tag=tag,
+        kind=kind,
+        source_type=source_type,
+        source_job_id=source_job_id,
+    )
     stmt = (
         select(LibAsset, Blob)
         .outerjoin(Blob, LibAsset.blob_id == Blob.id)
@@ -286,10 +296,12 @@ async def list_assets(
 
 
 async def list_tags(session: AsyncSession) -> list[tuple[str, int]]:
+    """只返回仍有资料引用的标签，避免零计数标签污染筛选。"""
     rows = await session.execute(
         select(Tag.name, func.count(LibAssetTag.asset_id))
-        .outerjoin(LibAssetTag, LibAssetTag.tag_id == Tag.id)
+        .join(LibAssetTag, LibAssetTag.tag_id == Tag.id)
         .group_by(Tag.name)
+        .having(func.count(LibAssetTag.asset_id) > 0)
         .order_by(func.count(LibAssetTag.asset_id).desc(), Tag.name)
     )
     return [(name, int(count)) for name, count in rows.all()]

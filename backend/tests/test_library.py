@@ -118,6 +118,13 @@ async def test_asset_detail_tags_preview_and_download(authed_client: AsyncClient
     assert set(payload["tags"]) == {"新标签", "P1"}
     assert payload["preview_url"].endswith(f"/assets/{asset_id}/preview")
 
+    # 移除标签后，零计数标签不再出现在筛选项中
+    pruned = await authed_client.put(f"/api/v1/assets/{asset_id}/tags", json={"tags": ["P1"]})
+    assert pruned.status_code == 200
+    tag_rows = await authed_client.get("/api/v1/tags")
+    assert "新标签" not in {row["name"] for row in tag_rows.json()}
+    assert "旧的" not in {row["name"] for row in tag_rows.json()}
+
     preview = await authed_client.get(f"/api/v1/assets/{asset_id}/preview")
     assert preview.status_code == 200
     assert preview.content == content
@@ -162,6 +169,11 @@ async def test_archive_job_artifacts_is_idempotent(authed_client: AsyncClient) -
     assert asset["sha256"] == result_artifact["sha256"]
     assert asset["tags"] == ["归档"]
 
+    by_job = await authed_client.get("/api/v1/assets", params={"source_job_id": job_id})
+    assert by_job.status_code == 200
+    assert by_job.json()["total"] == 1
+    assert by_job.json()["items"][0]["id"] == asset["id"]
+
     again = await authed_client.post(
         f"/api/v1/jobs/{job_id}/archive",
         json={"artifact_ids": [result_artifact["id"]]},
@@ -195,3 +207,52 @@ async def test_archive_rejects_foreign_artifact(authed_client: AsyncClient) -> N
     )
     assert response.status_code == 404
     assert response.json()["error"]["code"] == "artifact_not_found"
+
+
+async def test_upload_empty_and_oversize(authed_client: AsyncClient, monkeypatch) -> None:
+    empty = await authed_client.post(
+        "/api/v1/assets", files={"file": ("empty.txt", b"", "text/plain")}
+    )
+    assert empty.status_code == 400
+    assert empty.json()["error"]["code"] == "invalid_params"
+
+    from app.api import assets as assets_api
+    from app.config import get_settings
+
+    monkeypatch.setattr(
+        assets_api,
+        "get_settings",
+        lambda: get_settings().model_copy(update={"max_upload_bytes": 10}),
+    )
+    oversized = await authed_client.post(
+        "/api/v1/assets",
+        files={"file": ("big.bin", b"x" * 20, "application/octet-stream")},
+    )
+    assert oversized.status_code == 413
+    assert oversized.json()["error"]["code"] == "payload_too_large"
+
+
+async def test_job_oversize_and_manifest_accept(authed_client: AsyncClient, monkeypatch) -> None:
+    rejected = await authed_client.post(
+        "/api/v1/jobs",
+        data={"tool_name": "convert-document", "params": json.dumps({"target": "pdf"})},
+        files={"file": ("image.png", b"not-an-image", "image/png")},
+    )
+    assert rejected.status_code == 400
+    assert rejected.json()["error"]["code"] == "invalid_params"
+
+    from app.api import jobs as jobs_api
+    from app.config import get_settings
+
+    monkeypatch.setattr(
+        jobs_api,
+        "get_settings",
+        lambda: get_settings().model_copy(update={"max_upload_bytes": 10}),
+    )
+    oversized = await authed_client.post(
+        "/api/v1/jobs",
+        data={"tool_name": "hash"},
+        files={"file": ("big.txt", b"x" * 20, "text/plain")},
+    )
+    assert oversized.status_code == 413
+    assert oversized.json()["error"]["code"] == "payload_too_large"
