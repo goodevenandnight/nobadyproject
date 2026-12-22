@@ -111,3 +111,62 @@ class HealthOut(BaseModel):
     status: str
     version: str
     checks: dict[str, str]
+
+
+class AssetOut(BaseModel):
+    id: uuid.UUID
+    title: str
+    kind: str
+    source_type: str
+    filename: str
+    mime: str
+    size: int
+    sha256: str | None
+    description: str | None
+    source_job_id: uuid.UUID | None
+    source_artifact_id: uuid.UUID | None
+    tags: list[str]
+    download_url: str
+    preview_url: str | None
+    created_at: datetime
+    updated_at: datetime
+
+    @field_serializer("created_at", "updated_at", when_used="json")
+    def _serialize_dt(self, value: datetime) -> str:
+        return utc_iso(value) or ""
+
+
+class AssetDetailOut(AssetOut):
+    source_url: str | None
+    meta: dict[str, str]
+
+
+class AssetListOut(BaseModel):
+    items: list[AssetOut]
+    total: int
+
+
+class AssetCreatedOut(BaseModel):
+    asset: AssetOut
+    deduplicated: bool
+
+
+class ArchiveRequest(BaseModel):
+    artifact_ids: list[uuid.UUID] | None = None
+    title: str | None = Field(default=None, max_length=255)
+    tags: list[str] | None = None
+
+
+class ArchiveResultOut(BaseModel):
+    assets: list[AssetOut]
+    created: int
+    deduplicated: int
+
+
+class TagOut(BaseModel):
+    name: str
+    count: int
+
+
+class TagsUpdateRequest(BaseModel):
+    tags: list[str] = Field(default_factory=list)

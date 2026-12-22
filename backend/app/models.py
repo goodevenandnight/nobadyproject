@@ -1,4 +1,4 @@
-"""数据模型：P0 只建 core 表（users/sessions/blobs/jobs/.../ext_tools）。
+"""数据模型：core 表（users/sessions/blobs/jobs/.../ext_tools）+ P1 资料库表。
 
 约定：表名按模块语义前缀命名（core 表不带前缀，模块表用 tool_/work_/lib_/kb_/ext_），
 P1/P2 的业务表在各自迁移中追加，不在 P0 预建空表。
@@ -20,6 +20,7 @@ from sqlalchemy import (
     MetaData,
     String,
     Text,
+    UniqueConstraint,
     Uuid,
     func,
 )
@@ -202,4 +203,99 @@ class ExtTool(Base):
     source_path: Mapped[str | None] = mapped_column(String(512), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+
+class LibAsset(Base):
+    """资料库条目：只存元数据，内容始终引用 blobs（内容寻址，天然去重）。"""
+
+    __tablename__ = "lib_assets"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    kind: Mapped[str] = mapped_column(String(16), default="file", nullable=False)
+    source_type: Mapped[str] = mapped_column(String(16), default="upload", nullable=False)
+    source_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+    blob_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("blobs.id"), index=True, nullable=True
+    )
+    filename: Mapped[str] = mapped_column(String(255), default="", nullable=False)
+    mime: Mapped[str] = mapped_column(
+        String(128), default="application/octet-stream", nullable=False
+    )
+    size: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    source_job_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("jobs.id", ondelete="SET NULL"), index=True, nullable=True
+    )
+    source_artifact_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("job_artifacts.id", ondelete="SET NULL"), unique=True, nullable=True
+    )
+    created_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+    __table_args__ = (Index("ix_lib_assets_created_at", "created_at"),)
+
+
+class LibAssetMeta(Base):
+    __tablename__ = "lib_asset_meta"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    asset_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("lib_assets.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    key: Mapped[str] = mapped_column(String(64), nullable=False)
+    value: Mapped[str] = mapped_column(Text, nullable=False)
+
+    __table_args__ = (UniqueConstraint("asset_id", "key", name="uq_lib_asset_meta_asset_id_key"),)
+
+
+class Tag(Base):
+    __tablename__ = "tags"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    name: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class LibAssetTag(Base):
+    __tablename__ = "lib_asset_tags"
+
+    asset_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("lib_assets.id", ondelete="CASCADE"), primary_key=True
+    )
+    tag_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("tags.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+
+
+class Collection(Base):
+    __tablename__ = "collections"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    name: Mapped[str] = mapped_column(String(128), unique=True, nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class CollectionItem(Base):
+    __tablename__ = "collection_items"
+
+    collection_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("collections.id", ondelete="CASCADE"), primary_key=True
+    )
+    asset_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("lib_assets.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    added_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
     )

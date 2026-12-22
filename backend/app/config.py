@@ -60,6 +60,7 @@ class Settings(BaseSettings):
     max_upload_bytes: int = 100 * 1024 * 1024
     max_artifact_bytes: int = 200 * 1024 * 1024
     max_artifact_count: int = 200
+    max_preview_bytes: int = 20 * 1024 * 1024
 
     worker_poll_seconds: float = 1.0
     worker_id: str = ""

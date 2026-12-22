@@ -10,12 +10,15 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.assets import asset_out
 from app.config import get_settings
 from app.db import get_session, get_session_factory
 from app.deps import Principal, get_current_principal
 from app.errors import BadRequestError, NotFoundError
 from app.models import Job, JobEvent, JobStatus
 from app.schemas import (
+    ArchiveRequest,
+    ArchiveResultOut,
     ArtifactOut,
     EventOut,
     JobCreatedOut,
@@ -25,6 +28,7 @@ from app.schemas import (
     JobOut,
 )
 from app.services import jobs as job_service
+from app.services import library as library_service
 from app.services.events import EventBus, get_event_bus
 from app.services.manifest import ToolParamError, apply_params
 from app.services.storage import get_storage
@@ -126,6 +130,54 @@ async def get_job(
             )
             for artifact, blob in artifacts
         ],
+    )
+
+
+@router.get("/{job_id}/artifacts", response_model=list[ArtifactOut])
+async def list_job_artifacts(
+    job_id: uuid.UUID,
+    _: Annotated[Principal, Depends(get_current_principal)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> list[ArtifactOut]:
+    settings = get_settings()
+    await job_service.get_job(session, job_id)
+    rows = await job_service.job_artifacts(session, job_id)
+    return [
+        ArtifactOut(
+            id=artifact.id,
+            name=artifact.name,
+            kind=artifact.kind,
+            size=blob.size,
+            sha256=blob.sha256,
+            mime=blob.mime,
+            download_url=f"{settings.api_prefix}/artifacts/{artifact.id}/download",
+        )
+        for artifact, blob in rows
+    ]
+
+
+@router.post("/{job_id}/archive", response_model=ArchiveResultOut)
+async def archive_job(
+    job_id: uuid.UUID,
+    payload: ArchiveRequest,
+    principal: Annotated[Principal, Depends(get_current_principal)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> ArchiveResultOut:
+    settings = get_settings()
+    job = await job_service.get_job(session, job_id)
+    assets, created, deduplicated = await library_service.archive_job_artifacts(
+        session,
+        job,
+        artifact_ids=payload.artifact_ids,
+        title=payload.title,
+        tags=payload.tags,
+        actor=principal.username,
+    )
+    tag_map = await library_service.tags_for_assets(session, [asset.id for asset, _ in assets])
+    return ArchiveResultOut(
+        assets=[asset_out(settings, asset, blob, tag_map[asset.id]) for asset, blob in assets],
+        created=created,
+        deduplicated=deduplicated,
     )
 
 
