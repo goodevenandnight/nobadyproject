@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}归档 · {{ site.title }}{% endblock %}
+{% block content %}
+  <h1 class="page-title">归档</h1>
+  {% if groups %}
+    {% for group in groups %}
+      <section class="archive-group">
+        <h2>{{ group.label }}</h2>
+        <ul class="post-list">
+          {% for post in group.posts %}
+            <li class="post-item">
+              <a href="/posts/{{ post.slug }}.html">{{ post.title }}</a>
+              <time datetime="{{ post.date_label }}">{{ post.date_label }}</time>
+            </li>
+          {% endfor %}
+        </ul>
+      </section>
+    {% endfor %}
+  {% else %}
+    <p class="empty">还没有已发布的文章。</p>
+  {% endif %}
+{% endblock %}

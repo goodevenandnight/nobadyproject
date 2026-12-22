@@ -20,7 +20,7 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "nobadyplatform"
-    version: str = "0.1.0"
+    version: str = "0.2.0"
     env: Literal["dev", "test", "prod"] = "dev"
     api_prefix: str = "/api/v1"
 
@@ -67,6 +67,16 @@ class Settings(BaseSettings):
     worker_poll_seconds: float = 1.0
     worker_id: str = ""
     platform_version: str = "0.1"
+
+    # P2：工作中心 / 知识库 / 博客
+    timezone: str = "Asia/Shanghai"
+    blog_enabled: bool = True
+    blog_dist_dir: Path = BACKEND_DIR / "var" / "blog-site"
+    blog_base_url: str = ""
+    blog_site_title: str = "Nobady Blog"
+    blog_site_description: str = ""
+    blog_author: str = ""
+    blog_about_md: str = ""
 
     @property
     def is_sqlite(self) -> bool:

@@ -19,9 +19,10 @@ from app.schemas import (
     AssetDetailOut,
     AssetListOut,
     AssetOut,
+    AssetReferencesOut,
     TagsUpdateRequest,
 )
-from app.services import library
+from app.services import library, references
 from app.services.storage import get_storage
 
 router = APIRouter(prefix="/assets", tags=["assets"])
@@ -144,6 +145,17 @@ async def list_assets(
     tag_map = await library.tags_for_assets(session, [asset.id for asset, _ in rows])
     items = [asset_out(settings, asset, blob, tag_map[asset.id]) for asset, blob in rows]
     return AssetListOut(items=items, total=total)
+
+
+@router.get("/{asset_id}/references", response_model=AssetReferencesOut)
+async def asset_references(
+    asset_id: uuid.UUID,
+    _: Annotated[Principal, Depends(get_current_principal)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> AssetReferencesOut:
+    """反查引用该资料的笔记与工作项（P2 §5.3，只读聚合）。"""
+    payload = await references.asset_references(session, asset_id)
+    return AssetReferencesOut(**payload)
 
 
 @router.get("/{asset_id}", response_model=AssetDetailOut)

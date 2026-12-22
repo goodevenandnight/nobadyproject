@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}标签：{{ tag.name }} · {{ site.title }}{% endblock %}
+{% block content %}
+  <h1 class="page-title">标签：{{ tag.name }}（{{ tag.count }}）</h1>
+  <ul class="post-list">
+    {% for post in posts %}
+      <li class="post-item">
+        <h2><a href="/posts/{{ post.slug }}.html">{{ post.title }}</a></h2>
+        <div class="post-meta"><time datetime="{{ post.date_label }}">{{ post.date_label }}</time></div>
+        <p class="post-summary">{{ post.summary }}</p>
+      </li>
+    {% endfor %}
+  </ul>
+  <p class="back-home"><a href="/">← 返回首页</a></p>
+{% endblock %}

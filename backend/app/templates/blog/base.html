@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{% block title %}{{ site.title }}{% endblock %}</title>
+    <meta name="description" content="{{ site.description }}" />
+    <meta name="robots" content="index, follow" />
+    <link rel="stylesheet" href="/assets/blog.css" />
+    <link rel="icon" href="data:," />
+    <link rel="alternate" type="application/rss+xml" title="{{ site.title }}" href="/feed.xml" />
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="/">{{ site.title }}</a>
+      <nav class="site-nav">
+        <a href="/">首页</a>
+        <a href="/archive.html">归档</a>
+        <a href="/about.html">关于</a>
+        <a href="/feed.xml">RSS</a>
+      </nav>
+    </header>
+    <main class="site-main">
+      {% block content %}{% endblock %}
+    </main>
+    <footer class="site-footer">
+      {% if site.author %}<span>{{ site.author }}</span>{% endif %}
+      <span>由 nobady 静态生成</span>
+    </footer>
+  </body>
+</html>

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>{{ site.title }}</title>
+    <link>{{ site.base_url or "/" }}</link>
+    <description>{{ site.description }}</description>
+    <language>zh-CN</language>
+    <lastBuildDate>{{ build_date }}</lastBuildDate>
+    {% for post in posts %}
+    <item>
+      <title>{{ post.title }}</title>
+      <link>{{ post.url }}</link>
+      <guid isPermaLink="true">{{ post.url }}</guid>
+      <pubDate>{{ post.pub_date }}</pubDate>
+      <description>{{ post.summary }}</description>
+    </item>
+    {% endfor %}
+  </channel>
+</rss>

@@ -26,43 +26,15 @@ from app.models import (
     LibAssetTag,
     Tag,
 )
-from app.services import audit
+from app.services import audit, tagging
 from app.services import jobs as job_service
 from app.services.storage import StorageProvider
 
-MAX_TAGS_PER_ASSET = 20
-MAX_TAG_LENGTH = 32
+MAX_TAGS_PER_ASSET = tagging.MAX_TAGS_PER_ENTITY
+MAX_TAG_LENGTH = tagging.MAX_TAG_LENGTH
 TITLE_FALLBACK = "未命名资料"
 
-
-def normalize_tags(raw: list[str] | None) -> list[str]:
-    """去空白、去重（忽略大小写）并限制数量/长度。"""
-    if not raw:
-        return []
-    seen: set[str] = set()
-    result: list[str] = []
-    for item in raw:
-        name = " ".join(str(item).split())
-        if not name:
-            continue
-        if len(name) > MAX_TAG_LENGTH:
-            raise BadRequestError(
-                "invalid_params",
-                f"标签长度不能超过 {MAX_TAG_LENGTH} 个字符",
-                details={"tag": name},
-            )
-        key = name.lower()
-        if key in seen:
-            continue
-        seen.add(key)
-        result.append(name)
-    if len(result) > MAX_TAGS_PER_ASSET:
-        raise BadRequestError(
-            "invalid_params",
-            f"单个资料最多 {MAX_TAGS_PER_ASSET} 个标签",
-            details={"count": len(result)},
-        )
-    return result
+normalize_tags = tagging.normalize_tags
 
 
 def _safe_title(value: str | None, fallback: str) -> str:
@@ -74,35 +46,8 @@ def _basename(name: str) -> str:
     return Path(name).name[:255] or "artifact"
 
 
-async def _get_or_create_tags(session: AsyncSession, names: list[str]) -> list[Tag]:
-    if not names:
-        return []
-    existing = {
-        tag.name.lower(): tag
-        for tag in (
-            (
-                await session.execute(
-                    select(Tag).where(func.lower(Tag.name).in_([n.lower() for n in names]))
-                )
-            )
-            .scalars()
-            .all()
-        )
-    }
-    tags: list[Tag] = []
-    for name in names:
-        tag = existing.get(name.lower())
-        if tag is None:
-            tag = Tag(name=name)
-            session.add(tag)
-            await session.flush()
-            existing[name.lower()] = tag
-        tags.append(tag)
-    return tags
-
-
 async def _apply_tags(session: AsyncSession, asset: LibAsset, names: list[str]) -> None:
-    tags = await _get_or_create_tags(session, names)
+    tags = await tagging.get_or_create_tags(session, names)
     if not tags:
         return
     current = set(
@@ -119,18 +64,7 @@ async def _apply_tags(session: AsyncSession, asset: LibAsset, names: list[str]) 
 async def tags_for_assets(
     session: AsyncSession, asset_ids: list[uuid.UUID]
 ) -> dict[uuid.UUID, list[str]]:
-    result: dict[uuid.UUID, list[str]] = {asset_id: [] for asset_id in asset_ids}
-    if not asset_ids:
-        return result
-    rows = await session.execute(
-        select(LibAssetTag.asset_id, Tag.name)
-        .join(Tag, LibAssetTag.tag_id == Tag.id)
-        .where(LibAssetTag.asset_id.in_(asset_ids))
-        .order_by(Tag.name)
-    )
-    for asset_id, name in rows.all():
-        result[asset_id].append(name)
-    return result
+    return await tagging.tags_for(session, LibAssetTag, "asset_id", asset_ids)
 
 
 async def create_upload_asset(
@@ -295,29 +229,15 @@ async def list_assets(
     return [(row[0], row[1]) for row in rows.all()], int(total)
 
 
-async def list_tags(session: AsyncSession) -> list[tuple[str, int]]:
-    """只返回仍有资料引用的标签，避免零计数标签污染筛选。"""
-    rows = await session.execute(
-        select(Tag.name, func.count(LibAssetTag.asset_id))
-        .join(LibAssetTag, LibAssetTag.tag_id == Tag.id)
-        .group_by(Tag.name)
-        .having(func.count(LibAssetTag.asset_id) > 0)
-        .order_by(func.count(LibAssetTag.asset_id).desc(), Tag.name)
-    )
-    return [(name, int(count)) for name, count in rows.all()]
+async def list_tags(session: AsyncSession, scope: str = "asset") -> list[tuple[str, int]]:
+    """只返回仍有引用的标签，避免零计数标签污染筛选；scope 见 P2 设计 §5.5。"""
+    return await tagging.tag_counts(session, scope)
 
 
 async def set_asset_tags(
     session: AsyncSession, asset: LibAsset, tags: list[str], *, actor: str
 ) -> list[str]:
-    normalized = normalize_tags(tags)
-    existing = (
-        await session.execute(select(LibAssetTag).where(LibAssetTag.asset_id == asset.id))
-    ).scalars()
-    for row in existing:
-        await session.delete(row)
-    await session.flush()
-    await _apply_tags(session, asset, normalized)
+    normalized = await tagging.replace_tags(session, LibAssetTag, "asset_id", asset.id, tags)
     audit.record(
         session,
         actor=actor,

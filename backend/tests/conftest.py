@@ -19,6 +19,11 @@ os.environ["NOBADY_ADMIN_PASSWORD"] = "test-password"
 os.environ["NOBADY_SECRET_KEY"] = "test-secret"
 os.environ["NOBADY_TOOLS_DIR"] = str(_PROJECT_ROOT / "ext")
 os.environ["NOBADY_RUNNERS_DIR"] = str(_PROJECT_ROOT / "runners")
+os.environ["NOBADY_TIMEZONE"] = "Asia/Shanghai"
+os.environ["NOBADY_BLOG_DIST_DIR"] = str(_TMP / "blog-site")
+os.environ["NOBADY_BLOG_BASE_URL"] = "https://blog.test"
+os.environ["NOBADY_BLOG_SITE_TITLE"] = "测试博客"
+os.environ["NOBADY_BLOG_ABOUT_MD"] = "这里是关于页。"
 # 故意指向不存在的 Redis：验证缺失时降级为轮询仍可用
 os.environ["NOBADY_REDIS_URL"] = "redis://127.0.0.1:6399/0"
 
