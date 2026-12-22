@@ -1,8 +1,31 @@
 """知识库笔记：标题唯一、标签替换、资料引用、搜索分页与文本上限。"""
 
+from typing import Any
+
 from httpx import AsyncClient
 
 from tests.p2_helpers import create_note, upload_asset
+
+
+async def _collect_pages(
+    client: AsyncClient, params: dict[str, Any], page_size: int = 2
+) -> tuple[list[dict[str, Any]], int]:
+    """按 page_size 逐页取完搜索结果，返回 (全部条目, total)。"""
+    items: list[dict[str, Any]] = []
+    offset = 0
+    total = 0
+    while True:
+        response = await client.get(
+            "/api/v1/kb/notes", params={**params, "limit": page_size, "offset": offset}
+        )
+        assert response.status_code == 200, response.text
+        body = response.json()
+        total = body["total"]
+        items.extend(body["items"])
+        offset += len(body["items"])
+        if not body["items"] or offset >= total:
+            break
+    return items, total
 
 
 async def test_title_normalization_conflict(authed_client: AsyncClient) -> None:
@@ -89,18 +112,13 @@ async def test_search_and_pagination(authed_client: AsyncClient) -> None:
     by_title = await create_note(authed_client, title=f"{token} 标题命中")
     await create_note(authed_client, title="标签命中", tags=[token])
 
-    first = await authed_client.get(
-        "/api/v1/kb/notes", params={"q": token, "limit": 2, "offset": 0}
-    )
-    second = await authed_client.get(
-        "/api/v1/kb/notes", params={"q": token, "limit": 2, "offset": 2}
-    )
-    assert first.status_code == 200
-    assert first.json()["total"] >= 5
-    first_ids = {row["id"] for row in first.json()["items"]}
-    second_ids = {row["id"] for row in second.json()["items"]}
-    assert not (first_ids & second_ids)
-    assert by_title["id"] in first_ids | second_ids
+    items, total = await _collect_pages(authed_client, {"q": token})
+    assert total >= 5
+    note_ids = [row["id"] for row in items]
+    # 全量分页：逐页取完不重不漏，且跨页结果覆盖 total（D-01：不再依赖同秒排序的页内位置）
+    assert len(note_ids) == total
+    assert len(set(note_ids)) == total
+    assert by_title["id"] in note_ids
 
     tag_filtered = await authed_client.get("/api/v1/kb/notes", params={"tag": token})
     assert tag_filtered.json()["total"] == 1
