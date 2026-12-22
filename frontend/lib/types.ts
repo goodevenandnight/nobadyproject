@@ -90,3 +90,57 @@ export interface HealthStatus {
   version: string;
   checks: Record<string, string>;
 }
+
+export interface Asset {
+  id: string;
+  title: string;
+  kind: string;
+  source_type: string;
+  filename: string;
+  mime: string;
+  size: number;
+  sha256: string | null;
+  description: string | null;
+  source_job_id: string | null;
+  source_artifact_id: string | null;
+  tags: string[];
+  download_url: string;
+  preview_url: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AssetDetail extends Asset {
+  source_url: string | null;
+  meta: Record<string, string>;
+}
+
+export interface AssetList {
+  items: Asset[];
+  total: number;
+}
+
+export interface AssetCreated {
+  asset: Asset;
+  deduplicated: boolean;
+}
+
+export interface ArchiveResult {
+  assets: Asset[];
+  created: number;
+  deduplicated: number;
+}
+
+export interface TagCount {
+  name: string;
+  count: number;
+}
+
+export interface AssetQuery {
+  q?: string;
+  tag?: string;
+  kind?: string;
+  sourceType?: string;
+  limit?: number;
+  offset?: number;
+}

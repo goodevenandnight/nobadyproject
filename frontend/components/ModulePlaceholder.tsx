@@ -30,8 +30,8 @@ export function ModulePlaceholder({ title, phase, summary, planned }: ModulePlac
       <Alert
         type="info"
         showIcon
-        message="P0 阶段只保证导航与鉴权可用"
-        description="该模块的业务页面按架构分期计划实现，当前不提供数据操作入口，避免出现半成品交互。"
+        message="该模块尚未进入当前交付阶段"
+        description="当前只保留导航与占位入口，避免出现半成品交互；按架构分期计划实现后再开放数据操作。"
       />
 
       <Card title="计划范围">

@@ -103,7 +103,7 @@ export default function ConsoleLayout({ children }: { children: React.ReactNode 
             <span className="dot" />
             <Typography.Text strong>nobady</Typography.Text>
             <Tag color="blue" style={{ marginLeft: "auto" }}>
-              P0
+              P1
             </Tag>
           </div>
         </Link>

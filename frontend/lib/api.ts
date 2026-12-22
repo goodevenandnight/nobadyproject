@@ -1,9 +1,17 @@
 import type {
+  ArchiveResult,
+  Asset,
+  AssetCreated,
+  AssetDetail,
+  AssetList,
+  AssetQuery,
   HealthStatus,
   Job,
+  JobArtifact,
   JobDetail,
   JobEvent,
   JobList,
+  TagCount,
   Tool,
   User,
 } from "./types";
@@ -114,6 +122,74 @@ export const api = {
 
   cancelJob(jobId: string): Promise<Job> {
     return request<Job>(`/jobs/${jobId}/cancel`, { method: "POST" });
+  },
+
+  jobArtifacts(jobId: string): Promise<JobArtifact[]> {
+    return request<JobArtifact[]>(`/jobs/${jobId}/artifacts`);
+  },
+
+  archiveJob(
+    jobId: string,
+    artifactIds?: string[],
+    tags?: string[],
+  ): Promise<ArchiveResult> {
+    const payload: Record<string, unknown> = {};
+    if (artifactIds?.length) {
+      payload.artifact_ids = artifactIds;
+    }
+    if (tags?.length) {
+      payload.tags = tags;
+    }
+    return request<ArchiveResult>(`/jobs/${jobId}/archive`, jsonInit("POST", payload));
+  },
+
+  listAssets(query: AssetQuery = {}): Promise<AssetList> {
+    const params = new URLSearchParams();
+    if (query.q) {
+      params.set("q", query.q);
+    }
+    if (query.tag) {
+      params.set("tag", query.tag);
+    }
+    if (query.kind) {
+      params.set("kind", query.kind);
+    }
+    if (query.sourceType) {
+      params.set("source_type", query.sourceType);
+    }
+    params.set("limit", String(query.limit ?? 50));
+    params.set("offset", String(query.offset ?? 0));
+    return request<AssetList>(`/assets?${params.toString()}`);
+  },
+
+  getAsset(assetId: string): Promise<AssetDetail> {
+    return request<AssetDetail>(`/assets/${assetId}`);
+  },
+
+  async uploadAsset(
+    file: File,
+    fields: { title?: string; description?: string; tags?: string[] } = {},
+  ): Promise<AssetCreated> {
+    const form = new FormData();
+    form.append("file", file);
+    if (fields.title) {
+      form.append("title", fields.title);
+    }
+    if (fields.description) {
+      form.append("description", fields.description);
+    }
+    if (fields.tags?.length) {
+      form.append("tags", JSON.stringify(fields.tags));
+    }
+    return request<AssetCreated>("/assets", { method: "POST", body: form });
+  },
+
+  updateAssetTags(assetId: string, tags: string[]): Promise<Asset> {
+    return request<Asset>(`/assets/${assetId}/tags`, jsonInit("PUT", { tags }));
+  },
+
+  listTags(): Promise<TagCount[]> {
+    return request<TagCount[]>("/tags");
   },
 };
 
