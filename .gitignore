@@ -1,0 +1,32 @@
+# 运行期与本地开发产物
+var/
+*.db
+*.sqlite3
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# 前端
+node_modules/
+.next/
+out/
+coverage/
+next-env.d.ts
+*.tsbuildinfo
+.pnpm-store/
+
+# 环境变量（只提交 .env.example）
+.env
+.env.local
+.env.*.local
+
+# 编辑器/系统
+.DS_Store
+.idea/
+.vscode/
+
+# 交付物（patch / bundle）
+dist/

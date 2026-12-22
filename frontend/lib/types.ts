@@ -1,0 +1,92 @@
+export type JobStatus = "queued" | "running" | "succeeded" | "failed" | "canceled" | "timeout";
+
+export interface User {
+  id: string;
+  username: string;
+  is_active: boolean;
+}
+
+export interface JsonSchemaProperty {
+  type?: string;
+  title?: string;
+  description?: string;
+  enum?: string[];
+  default?: unknown;
+  maximum?: number;
+  minimum?: number;
+  maxLength?: number;
+}
+
+export interface ToolParamSchema {
+  type?: string;
+  properties?: Record<string, JsonSchemaProperty>;
+  required?: string[];
+}
+
+export interface ToolInput {
+  name: string;
+  type: string;
+  accept?: string[];
+  max_size?: number | null;
+}
+
+export interface Tool {
+  name: string;
+  title: string;
+  description: string;
+  category: string;
+  schema_version: number;
+  image: string;
+  network: string;
+  resources: Record<string, string | number>;
+  inputs: ToolInput[];
+  params: ToolParamSchema;
+  outputs: Array<{ name: string; type: string; kind: string }>;
+}
+
+export interface Job {
+  id: string;
+  tool_name: string;
+  module: string;
+  status: JobStatus;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  error_code: string | null;
+  error_message: string | null;
+}
+
+export interface JobArtifact {
+  id: string;
+  name: string;
+  kind: string;
+  size: number;
+  sha256: string;
+  mime: string;
+  download_url: string;
+}
+
+export interface JobDetail extends Job {
+  params: Record<string, unknown>;
+  inputs: Array<{ filename: string; role: string; size: number; sha256: string }>;
+  artifacts: JobArtifact[];
+}
+
+export interface JobList {
+  items: Job[];
+  total: number;
+}
+
+export interface JobEvent {
+  id: number;
+  ts: string | null;
+  level: string;
+  message: string;
+  data: Record<string, unknown> | null;
+}
+
+export interface HealthStatus {
+  status: string;
+  version: string;
+  checks: Record<string, string>;
+}

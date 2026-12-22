@@ -1,0 +1,52 @@
+schema_version: 1
+min_platform_version: "0.1"
+name: hash
+title: 文件哈希
+description: 计算文件的 SHA-256 / SHA-1 / MD5，输出 result.json 与 hashes.txt，用于验证上传-执行-产物链路。
+category: toolbox
+image: nobady/runner-hash:0.1
+network: none
+resources:
+  cpu: 0.5
+  memory: 128Mi
+  timeout: 60
+  pids: 32
+inputs:
+  - name: src
+    type: file
+    accept:
+      - application/octet-stream
+    max_size: 52428800
+params:
+  type: object
+  properties:
+    algorithms:
+      type: string
+      title: 哈希算法
+      description: all 表示同时计算三种算法
+      enum:
+        - all
+        - sha256
+        - sha1
+        - md5
+      default: all
+  additionalProperties: false
+outputs:
+  - name: result
+    type: artifact
+    kind: json
+  - name: hashes
+    type: artifact
+    kind: file
+entrypoint:
+  - /work/in/src
+  - /work/out
+  - "{{params.algorithms}}"
+dev:
+  entrypoint:
+    - python3
+    - "{{runners_dir}}/hash/hash.py"
+    - "{{input_path}}"
+    - "{{out_dir}}"
+    - "{{params.algorithms}}"
+  note: 仅在 NOBADY_EXECUTOR=local 时使用，无容器隔离，禁止用于不可信输入

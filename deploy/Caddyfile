@@ -1,0 +1,22 @@
+# 私用平台入口：仅反代 Next.js（/api/v1 由 Next 内部转发到 backend）
+# 博客（P2）使用独立子域与独立静态站点，不要与平台共用 cookie 域
+{$APP_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+	}
+
+	# SSE 任务日志需要禁用缓冲，直接转发到后端
+	@jobs_sse path /api/v1/jobs/*/events
+	reverse_proxy @jobs_sse backend:8000 {
+		flush_interval -1
+	}
+
+	reverse_proxy frontend:3000
+}
