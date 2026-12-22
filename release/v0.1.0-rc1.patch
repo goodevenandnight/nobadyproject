@@ -1,0 +1,523 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 575e652..0aab11c 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -21,6 +21,11 @@ jobs:
+       - run: uv run ruff format --check .
+       - run: uv run mypy app
+       - run: uv run pytest -q
++      # 迁移必须在干净库上可执行（部署时 backend 启动即 alembic upgrade head）
++      - name: 校验迁移可执行
++        env:
++          NOBADY_DATABASE_URL: sqlite+aiosqlite:///./var/ci-migrate.db
++        run: uv run alembic upgrade head
+ 
+   frontend:
+     runs-on: ubuntu-latest
+@@ -42,3 +47,20 @@ jobs:
+       - run: pnpm typecheck
+       - run: pnpm test
+       - run: pnpm build
++
++  # 部署配置静态校验：compose 插值/结构 + Caddyfile 语法（不启动任何服务）
++  deploy-config:
++    runs-on: ubuntu-latest
++    steps:
++      - uses: actions/checkout@v4
++      - name: 校验 compose 配置
++        run: |
++          cp deploy/.env.example deploy/.env
++          docker compose -f deploy/docker-compose.yml config --quiet
++      - name: 校验 Caddyfile
++        run: |
++          docker run --rm -e APP_DOMAIN=app.example.com \
++            -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" \
++            caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
++      - name: 校验运维脚本语法
++        run: bash -n deploy/backup.sh deploy/restore-drill.sh backend/entrypoint.sh
+diff --git a/README.md b/README.md
+index b6a2932..d0a3f5f 100644
+--- a/README.md
++++ b/README.md
+@@ -34,6 +34,9 @@ cp .env.example .env
+ # 必填：POSTGRES_PASSWORD / MINIO_ROOT_PASSWORD / NOBADY_SECRET_KEY / NOBADY_ADMIN_PASSWORD
+ # 生成密钥：python3 -c "import secrets;print(secrets.token_urlsafe(48))"
+ 
++# 0) job 目录：宿主绝对路径，必须与容器内路径一致（worker 会原样传给 docker run）
++sudo mkdir -p /var/lib/nobady/jobs
++
+ # 1) 构建工具镜像（manifest 中 image 为 nobady/runner-hash:0.1 / nobady/runner-convert:0.1）
+ docker compose --profile runners build runner-hash runner-convert
+ 
+@@ -42,13 +45,17 @@ docker compose up -d --build
+ 
+ # 3) 检查
+ curl -s http://127.0.0.1:8000/api/v1/health/ready
++curl -s http://127.0.0.1:8000/api/v1/health | grep version   # 应为发布版本 0.1.0-rc1
++docker compose ps                                            # backend/worker/frontend 应为 healthy
+ # 浏览器访问 http://127.0.0.1:3000 ，用 NOBADY_ADMIN_USERNAME / NOBADY_ADMIN_PASSWORD 登录
+ ```
+ 
+ - 端口只绑定 `127.0.0.1`：远程访问请用 Tailscale/WireGuard，或启用 `--profile proxy` 由 Caddy 提供 TLS（`APP_DOMAIN`）。
+ - 需公网访问时还应：`NOBADY_COOKIE_SECURE=true`、关闭注册（本平台无注册入口）、保持登录限流开启。
+ - worker 需要 `docker.sock` 才能启动一次性工具容器，等价宿主 root 权限；生产建议改用 rootless Podman 或极薄执行代理（见架构文档 D5）。
+-- 若 worker 报 docker 权限错误，检查 `DOCKER_GID` 是否等于宿主机 `getent group docker` 的 gid。
++- 若 worker 报 docker 权限错误，检查 `DOCKER_GID` 是否等于宿主机 `getent group docker` 的 gid（entrypoint 也会按 socket 实际 gid 补组）。
++- 下载/预览默认由后端流式转发；要直连 MinIO 请配置浏览器可达的 `NOBADY_S3_PUBLIC_ENDPOINT_URL`（否则预签名地址指向内部 `minio:9000`，浏览器不可达）。
++- 日志为容器 json-file（10m × 3）：`docker compose logs -f backend worker`。
+ 
+ 停止：`docker compose down`（保留数据卷）；`docker compose down -v` 会删除数据卷。
+ 
+@@ -157,7 +164,7 @@ deploy/restore-drill.sh deploy/backups/<时间戳>
+ 
+ ## 已知问题与限制
+ 
+-1. **Docker Compose 未在本沙箱实际启动**（沙箱无 Docker daemon）。`runner-convert` 镜像已提供 Dockerfile 并加入 compose 的 `runners` profile，首次部署请按上文步骤构建验证；如遇镜像 tag/健康检查问题优先核对版本。
++1. **Docker Compose 未在本沙箱实际启动**（沙箱无 Docker daemon）。rc1 只做了配置静态校验（`docker compose config` / `caddy validate`），镜像构建与容器实跑需在目标机首次部署时完成，详见 [发布说明 v0.1.0-rc1](docs/release-v0.1.0-rc1.md)。
+ 2. `local` 执行器无隔离，只用于开发与测试；生产必须 `NOBADY_EXECUTOR=docker`。
+ 3. **P1 转换工具只覆盖 Pandoc + LibreOffice**：沙箱无 libvips/ImageMagick/FFmpeg，图片/音视频转换未纳入；`doc/xls/ppt` 旧二进制格式只支持转 PDF。
+ 4. 资料库 P1 只做「上传 + 任务产物归档」；URL 收藏/抓取、集合（`collections` 表已建）接口未开放。
+@@ -167,6 +174,7 @@ deploy/restore-drill.sh deploy/backups/<时间戳>
+ 
+ ## 文档
+ 
++- [发布说明 v0.1.0-rc1](docs/release-v0.1.0-rc1.md)（部署候选版本：变更、启动步骤、验证结果、回滚、首次部署检查清单）
+ - [架构基线 v1.0](docs/architecture-v1.0.md)（含 ADR-P0 决策冻结）
+ - [接口契约 v1](docs/api-contract-v1.md)（错误体、状态机、SSE、manifest）
+ - [OpenAPI 快照](docs/openapi-v1.json)（由 FastAPI 生成，运行时 `/api/v1/docs` 可交互调试）
+diff --git a/backend/app/config.py b/backend/app/config.py
+index fef9812..2cdfc26 100644
+--- a/backend/app/config.py
++++ b/backend/app/config.py
+@@ -44,6 +44,8 @@ class Settings(BaseSettings):
+     storage_backend: Literal["local", "s3"] = "local"
+     storage_local_root: Path = BACKEND_DIR / "var" / "blobs"
+     s3_endpoint_url: str = "http://127.0.0.1:9000"
++    # 预签名 URL 使用的浏览器可见地址；留空表示不走预签名，由后端流式转发下载
++    s3_public_endpoint_url: str = ""
+     s3_bucket: str = "nobady"
+     s3_access_key: str = "minioadmin"
+     s3_secret_key: str = "minioadmin"
+diff --git a/backend/app/services/storage.py b/backend/app/services/storage.py
+index b2573b8..f833f6c 100644
+--- a/backend/app/services/storage.py
++++ b/backend/app/services/storage.py
+@@ -89,15 +89,30 @@ class S3Storage:
+         access_key: str,
+         secret_key: str,
+         region: str,
++        public_endpoint_url: str = "",
+     ) -> None:
+         self._bucket = bucket
++        config = Config(signature_version="s3v4", s3={"addressing_style": "path"})
+         self._client = boto3.client(
+             "s3",
+             endpoint_url=endpoint_url,
+             aws_access_key_id=access_key,
+             aws_secret_access_key=secret_key,
+             region_name=region,
+-            config=Config(signature_version="s3v4", s3={"addressing_style": "path"}),
++            config=config,
++        )
++        # 预签名地址由浏览器直接访问：只有配置了公网端点才生成，否则回退到后端流式转发
++        self._presign_client = (
++            boto3.client(
++                "s3",
++                endpoint_url=public_endpoint_url,
++                aws_access_key_id=access_key,
++                aws_secret_access_key=secret_key,
++                region_name=region,
++                config=config,
++            )
++            if public_endpoint_url
++            else None
+         )
+ 
+     async def put(
+@@ -131,8 +146,10 @@ class S3Storage:
+             return False
+ 
+     def presigned_url(self, key: str, expires_seconds: int) -> str | None:
++        if self._presign_client is None:
++            return None
+         try:
+-            url: str = self._client.generate_presigned_url(
++            url: str = self._presign_client.generate_presigned_url(
+                 "get_object",
+                 Params={"Bucket": self._bucket, "Key": key},
+                 ExpiresIn=expires_seconds,
+@@ -157,6 +174,7 @@ def get_storage() -> StorageProvider:
+                 access_key=settings.s3_access_key,
+                 secret_key=settings.s3_secret_key,
+                 region=settings.s3_region,
++                public_endpoint_url=settings.s3_public_endpoint_url,
+             )
+         else:
+             _storage = LocalStorage(settings.storage_local_root)
+diff --git a/backend/entrypoint.sh b/backend/entrypoint.sh
+index d0fc294..2d774de 100755
+--- a/backend/entrypoint.sh
++++ b/backend/entrypoint.sh
+@@ -7,6 +7,21 @@ if [ "$(id -u)" = "0" ]; then
+     mkdir -p "$NOBADY_JOB_ROOT"
+     chown -R appuser:appuser "$NOBADY_JOB_ROOT"
+   fi
++
++  # worker 需要访问 /var/run/docker.sock：compose 的 group_add 在 gosu 降权后会丢失，
++  # 这里按 socket 实际 gid 建组并把 appuser 加入，两种机制任一生效即可
++  socket=${DOCKER_SOCKET:-/var/run/docker.sock}
++  if [ -S "$socket" ]; then
++    socket_gid=$(stat -c '%g' "$socket")
++    if [ -n "${DOCKER_GID:-}" ] && [ "$DOCKER_GID" != "$socket_gid" ]; then
++      echo "[entrypoint] 警告：DOCKER_GID=$DOCKER_GID 与 $socket 的 gid=$socket_gid 不一致，按 socket 实际 gid 继续" >&2
++    fi
++    if ! getent group "$socket_gid" >/dev/null 2>&1; then
++      groupadd -g "$socket_gid" dockersock
++    fi
++    usermod -aG "$(getent group "$socket_gid" | cut -d: -f1)" appuser
++  fi
++
+   exec gosu appuser "$@"
+ fi
+ 
+diff --git a/deploy/.env.example b/deploy/.env.example
+index bf77ac1..c0713b5 100644
+--- a/deploy/.env.example
++++ b/deploy/.env.example
+@@ -9,6 +9,9 @@ POSTGRES_DB=nobady
+ MINIO_ROOT_USER=nobadyadmin
+ MINIO_ROOT_PASSWORD=change-me-strong-password
+ NOBADY_S3_BUCKET=nobady
++# 预签名下载地址（浏览器可达的 MinIO 地址，例如 https://files.example.com）；
++# 留空则由后端流式转发下载/预览（默认，私用部署无需额外暴露 MinIO）
++NOBADY_S3_PUBLIC_ENDPOINT_URL=
+ 
+ # --- 平台 ---
+ # 生成方式：python -c "import secrets;print(secrets.token_urlsafe(48))"
+@@ -19,11 +22,24 @@ NOBADY_ADMIN_PASSWORD=change-me-admin-password
+ NOBADY_COOKIE_SECURE=false
+ # 资料库在线预览上限（字节），超过则要求下载
+ NOBADY_MAX_PREVIEW_BYTES=20971520
++# 单次上传上限（字节，默认 100MiB）
++NOBADY_MAX_UPLOAD_BYTES=104857600
++# 排障时可置 true 保留 job 工作目录（默认执行完即删）
++NOBADY_KEEP_JOB_DIRS=false
++# 健康检查里 /health 返回的版本号，发布时与 RELEASE 对齐
++NOBADY_VERSION=0.1.0-rc1
++
++# --- 任务目录（宿主绝对路径）---
++# 必须与容器内路径一致：worker 会把该路径原样传给 docker run 挂载工具容器
++# 首次部署可先 `sudo mkdir -p /var/lib/nobady/jobs`，Docker 也会自动创建（属主 root，entrypoint 会 chown）
++NOBADY_JOB_ROOT=/var/lib/nobady/jobs
+ 
+ # --- 前端/Caddy ---
+ APP_DOMAIN=app.example.com
+ # 宿主 docker 组 gid，worker 需要访问 docker.sock；用 `getent group docker` 查看
+ DOCKER_GID=999
++# compose 模式备份脚本使用的 MinIO 数据卷名（`docker volume ls` 查看）
++# NOBADY_MINIO_VOLUME=nobady_miniodata
+ 
+ # ===== 本地开发（backend/.env，不走 compose）=====
+ # NOBADY_ENV=dev
+diff --git a/deploy/docker-compose.yml b/deploy/docker-compose.yml
+index 8da57b7..c3463d3 100644
+--- a/deploy/docker-compose.yml
++++ b/deploy/docker-compose.yml
+@@ -4,6 +4,14 @@ name: nobady
+ # - 所有端口默认只绑定 127.0.0.1，私用平台通过 Tailscale/WireGuard 或 Caddy 访问
+ # - worker 需要 docker.sock 来启动一次性工具容器（等价宿主 root 权限，见架构文档 D5 风险说明）
+ # - 生产建议改用 rootless Podman 或极薄执行代理，P0 先保证可用
++# - job 目录必须是「宿主路径 == 容器路径」的绑定挂载：worker 把 job 目录原样传给 docker run，
++#   若用命名卷（容器内 /var/lib/nobady/jobs），宿主上没有该路径，工具容器会挂到空目录
++
++x-logging: &default-logging
++  driver: json-file
++  options:
++    max-size: "10m"
++    max-file: "3"
+ 
+ x-backend-env: &backend-env
+   NOBADY_ENV: prod
+@@ -19,8 +27,13 @@ x-backend-env: &backend-env
+   NOBADY_ADMIN_PASSWORD: ${NOBADY_ADMIN_PASSWORD:?请在 deploy/.env 设置 NOBADY_ADMIN_PASSWORD}
+   NOBADY_COOKIE_SECURE: ${NOBADY_COOKIE_SECURE:-false}
+   NOBADY_MAX_PREVIEW_BYTES: ${NOBADY_MAX_PREVIEW_BYTES:-20971520}
++  NOBADY_MAX_UPLOAD_BYTES: ${NOBADY_MAX_UPLOAD_BYTES:-104857600}
++  NOBADY_KEEP_JOB_DIRS: ${NOBADY_KEEP_JOB_DIRS:-false}
++  # 留有值时用该地址生成预签名 URL（需浏览器可达）；留空则由后端流式转发下载
++  NOBADY_S3_PUBLIC_ENDPOINT_URL: ${NOBADY_S3_PUBLIC_ENDPOINT_URL:-}
++  NOBADY_VERSION: ${NOBADY_VERSION:-0.1.0-rc1}
+   NOBADY_EXECUTOR: docker
+-  NOBADY_JOB_ROOT: /var/lib/nobady/jobs
++  NOBADY_JOB_ROOT: ${NOBADY_JOB_ROOT:-/var/lib/nobady/jobs}
+   NOBADY_TOOLS_DIR: /ext
+   NOBADY_RUNNERS_DIR: /runners
+ 
+@@ -28,6 +41,7 @@ services:
+   postgres:
+     image: postgres:16-alpine
+     restart: unless-stopped
++    logging: *default-logging
+     environment:
+       POSTGRES_USER: ${POSTGRES_USER:-nobady}
+       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?请在 deploy/.env 设置 POSTGRES_PASSWORD}
+@@ -43,6 +57,7 @@ services:
+   redis:
+     image: redis:7-alpine
+     restart: unless-stopped
++    logging: *default-logging
+     command: ["redis-server", "--appendonly", "yes"]
+     volumes:
+       - redisdata:/data
+@@ -55,6 +70,7 @@ services:
+   minio:
+     image: minio/minio:RELEASE.2024-12-18T13-15-44Z
+     restart: unless-stopped
++    logging: *default-logging
+     command: ["server", "/data", "--console-address", ":9001"]
+     environment:
+       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+@@ -66,6 +82,7 @@ services:
+ 
+   minio-init:
+     image: minio/mc:RELEASE.2024-11-21T17-21-54Z
++    logging: *default-logging
+     depends_on:
+       - minio
+     entrypoint:
+@@ -86,7 +103,9 @@ services:
+   backend:
+     build:
+       context: ../backend
++    image: nobady/backend:0.1.0
+     restart: unless-stopped
++    logging: *default-logging
+     command:
+       - /bin/sh
+       - -c
+@@ -96,7 +115,8 @@ services:
+     volumes:
+       - ../ext:/ext:ro
+       - ../runners:/runners:ro
+-      - jobdata:/var/lib/nobady/jobs
++      # 两侧使用同一变量，保证宿主路径与容器路径一致（docker run 的 -v 由宿主解析）
++      - ${NOBADY_JOB_ROOT:-/var/lib/nobady/jobs}:${NOBADY_JOB_ROOT:-/var/lib/nobady/jobs}
+     ports:
+       - "127.0.0.1:8000:8000"
+     depends_on:
+@@ -115,14 +135,17 @@ services:
+   worker:
+     build:
+       context: ../backend
++    image: nobady/backend:0.1.0
+     restart: unless-stopped
++    logging: *default-logging
+     command: ["python", "-m", "app.worker"]
+     environment:
+       <<: *backend-env
++      DOCKER_GID: ${DOCKER_GID:-999}
+     volumes:
+       - ../ext:/ext:ro
+       - ../runners:/runners:ro
+-      - jobdata:/var/lib/nobady/jobs
++      - ${NOBADY_JOB_ROOT:-/var/lib/nobady/jobs}:${NOBADY_JOB_ROOT:-/var/lib/nobady/jobs}
+       - /var/run/docker.sock:/var/run/docker.sock
+     group_add:
+       - "${DOCKER_GID:-999}"
+@@ -136,11 +159,17 @@ services:
+       args:
+         NOBADY_API_INTERNAL_URL: http://backend:8000
+     restart: unless-stopped
++    logging: *default-logging
+     ports:
+       - "127.0.0.1:3000:3000"
+     depends_on:
+       backend:
+         condition: service_healthy
++    healthcheck:
++      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/login"]
++      interval: 10s
++      timeout: 5s
++      retries: 10
+ 
+   # 可选：构建示例工具镜像（docker compose --profile runners build runner-hash runner-convert）
+   runner-hash:
+@@ -164,6 +193,7 @@ services:
+     image: caddy:2-alpine
+     profiles: ["proxy"]
+     restart: unless-stopped
++    logging: *default-logging
+     ports:
+       - "80:80"
+       - "443:443"
+@@ -174,12 +204,14 @@ services:
+       - caddydata:/data
+       - caddyconfig:/config
+     depends_on:
+-      - frontend
++      frontend:
++        condition: service_healthy
++      backend:
++        condition: service_healthy
+ 
+ volumes:
+   pgdata:
+   redisdata:
+   miniodata:
+-  jobdata:
+   caddydata:
+   caddyconfig:
+diff --git a/docs/release-v0.1.0-rc1.md b/docs/release-v0.1.0-rc1.md
+new file mode 100644
+index 0000000..46e9fc2
+--- /dev/null
++++ b/docs/release-v0.1.0-rc1.md
+@@ -0,0 +1,148 @@
++# v0.1.0-rc1 发布说明（初代测试版本 · 部署候选）
++
++> 版本：**v0.1.0-rc1**　分支：`feature/p1-mvp`　代码基线：`8841830`（本文件提交前的最后一次代码/配置提交）
++> 质量结论来源：P1 验收与回归（`feature/p1-mvp @ a50fbab`，54 项用例通过）
++> 本次范围：仅部署配置审查与修复、发布准备。**不新增业务功能**。
++
++## 1. 变更摘要
++
++相对验收基线 `a50fbab`，rc1 只做部署/发布相关修复：
++
++| 提交 | 类型 | 内容 |
++|---|---|---|
++| `d82edb7` | fix | **工具容器挂载路径修复**：job 目录由命名卷改为「宿主路径 == 容器路径」的绑定挂载；worker 传入 `DOCKER_GID`，entrypoint 按 `docker.sock` 实际 gid 建组，避免 gosu 降权后丢失附加组；backend/worker 统一镜像 tag `nobady/backend:0.1.0`；启用 json-file 日志轮转 |
++| `1740451` | chore | compose 环境变量补全（`NOBADY_VERSION`、上传上限、`KEEP_JOB_DIRS`、`S3_PUBLIC_ENDPOINT_URL`、可覆盖 `NOBADY_JOB_ROOT`）；frontend 健康检查；caddy/backend 依赖 healthy 顺序；各服务日志轮转；`.env.example` 同步说明 |
++| `f642737` | fix | **S3 预签名下载修复**：新增 `NOBADY_S3_PUBLIC_ENDPOINT_URL`，未配置时不再 307 跳转到浏览器不可达的 `minio:9000`，改为后端流式转发 |
++| `8841830` | ci | 新增 `deploy-config` job（`docker compose config` + `caddy validate` + `bash -n`）；backend job 增加干净库 `alembic upgrade head` |
++
++### 修复的两个「部署即失败」问题
++
++1. **任务必然失败（挂载路径）**：worker 用 `docker run -v <job_dir>:/work/in/...` 把目录交给宿主 daemon，而原配置把 job 目录放在命名卷里（容器内 `/var/lib/nobady/jobs`）。宿主不存在该路径 → 工具容器挂到空目录 → 输入读不到、产物写不回。
++   现改为同名路径绑定挂载，`NOBADY_JOB_ROOT`（宿主绝对路径）同时作为容器路径，`docker compose config` 已验证两侧一致。
++2. **产物/资料下载不可用（预签名）**：S3 模式下载接口 307 跳到 `http://minio:9000/...`，浏览器无法解析且 MinIO 的 9000 端口未发布。现在默认走后端流式转发；如需直连 MinIO，配置浏览器可达的 `NOBADY_S3_PUBLIC_ENDPOINT_URL`。
++
++## 2. 部署配置审查结论（逐项）
++
++| 审查项 | 结论 | 说明 |
++|---|---|---|
++| 服务划分 | 通过 | `postgres`/`redis`/`minio`/`minio-init`/`backend`/`worker`/`frontend`；`runner-*` 与 `caddy` 走独立 profile，默认不启动 |
++| 端口暴露 | 通过 | 8000/3000/9001 仅绑定 `127.0.0.1`；仅 `proxy` profile 开 80/443，与「私用面不暴露公网」一致 |
++| 数据卷 | **已修复** | job 目录由命名卷改为宿主同路径绑定挂载（见第 1 节）；`pgdata`/`redisdata`/`miniodata`/`caddydata`/`caddyconfig` 保留为命名卷 |
++| 健康检查 | 已补 | backend、postgres、redis 原有；新增 frontend 检查；`minio` 未加 healthcheck（避免不同版本镜像缺 `curl` 时误判为 unhealthy 而阻塞启动），由 `minio-init` 重试直到 ready；worker 无 HTTP 端点，靠 backend healthy 前置 |
++| 依赖顺序 | **已修复** | `minio-init` → `service_completed_successfully`；backend 等 pg/redis `healthy` + bucket 就绪；frontend 等 backend `healthy`；caddy 等 frontend/backend `healthy` |
++| 环境变量完整性 | 已补 | 必填项用 `${VAR:?}` 缺值即失败（已实测报错文案）；新增 `NOBADY_VERSION`、`NOBADY_MAX_UPLOAD_BYTES`、`NOBADY_KEEP_JOB_DIRS`、`NOBADY_S3_PUBLIC_ENDPOINT_URL`、可覆盖 `NOBADY_JOB_ROOT`，并与 `config.py` 字段逐一核对映射 |
++| runner-hash / runner-convert 构建 | 通过 | `profiles: ["runners"]` + 镜像 tag `nobady/runner-hash:0.1`、`nobady/runner-convert:0.1` 与 `ext/*/tool.yaml` 的 `image` 完全一致；runner 镜像非 root、`--read-only`、`--network none` 由执行器施加 |
++| Caddy 反代一致性 | 通过 | 只有一个站点 `{$APP_DOMAIN}`，全部请求落到需登录的 Next（无公开路由）；SSE 单独 flush 直连 backend；博客为 P2 独立站点，不在本 Caddyfile 内，符合「博客独立」 |
++| 日志位置 | 已补 | 全部服务 json-file，单容器 10m × 3；`docker compose logs -f <svc>` 查看 |
++| 密钥管理 | 通过 | 仅 `.env.example` 入库，`.env` 已被 `.gitignore:22` 命中（`git check-ignore` 验证）；备份不含 `.env` 与主密钥 |
++
++## 3. 启动步骤（Compose 部署形态）
++
++前置：Linux 主机、Docker Engine 24+ / Compose v2、≥2C4G、磁盘按资料量预留。
++
++```bash
++cd deploy
++cp .env.example .env
++# 必填：POSTGRES_PASSWORD / MINIO_ROOT_PASSWORD / NOBADY_SECRET_KEY / NOBADY_ADMIN_PASSWORD
++python3 -c "import secrets;print(secrets.token_urlsafe(48))"   # 生成 NOBADY_SECRET_KEY
++# 需 HTTPS 访问时把 NOBADY_COOKIE_SECURE 改为 true，并设置 APP_DOMAIN
++
++# job 目录（宿主绝对路径，与容器内路径必须一致）
++sudo mkdir -p /var/lib/nobady/jobs
++
++# 1) 工具镜像（manifest 引用 nobady/runner-hash:0.1 / nobady/runner-convert:0.1）
++docker compose --profile runners build runner-hash runner-convert
++
++# 2) 应用服务
++docker compose up -d --build
++
++# 3) 健康检查
++curl -s http://127.0.0.1:8000/api/v1/health/ready   # {"status":"ok","version":"0.1.0-rc1",...}
++curl -s http://127.0.0.1:8000/api/v1/health | grep version   # 发布标记核对
++docker compose ps                                   # backend/worker/frontend 应为 healthy
++
++# 4) 首次冒烟：登录 → 工具箱「文件哈希」→ 任务详情看到产物
++#    浏览器 http://127.0.0.1:3000（账号见 NOBADY_ADMIN_USERNAME/PASSWORD）
++```
++
++远程/域名访问：`docker compose --profile proxy up -d` 启用 Caddy（`APP_DOMAIN` 需解析到本机）；
++或走 Tailscale/WireGuard 内网访问 `127.0.0.1` 绑定端口。博客为独立站点，不在此反代内。
++
++## 4. 本次验证结果
++
++| 项目 | 方式 | 结果 |
++|---|---|---|
++| `docker compose config`（默认 profile） | Compose v5.8.1 独立二进制 + `.env.example` | 通过 |
++| `docker compose config`（`--profile '*'`） | 同上（含 caddy/runners） | 通过 |
++| job 挂载路径一致性 | `config` 渲染结果核对 | source == target（默认与 `NOBADY_JOB_ROOT=/srv/nobady/jobs` 均一致） |
++| 必填变量缺失时的行为 | 空 env 文件运行 `config` | 按预期报错并提示「请在 deploy/.env 设置 …」 |
++| `Caddyfile` 语法 | Caddy v2.11.9 `caddy validate` | `Valid configuration` |
++| 运维脚本语法 | `bash -n backup.sh restore-drill.sh entrypoint.sh` | 通过 |
++| `alembic upgrade head` | 干净 sqlite 库 | 通过 |
++| 后端质量门禁 | `ruff check` / `ruff format --check` / `mypy app` / `pytest -q` | 通过（23 passed） |
++| 前端质量门禁 | `pnpm lint` / `typecheck` / `test` / `build` | 通过（4 passed，构建成功） |
++| S3 预签名行为 | 直接构造 `S3Storage` 验证 | 未配公网端点返回 `None`（流式）；配置后签名主机为该域名 |
++| CI `deploy-config` job | 用 `git archive` 干净导出复跑三步 | 通过 |
++
++**未验证（受限项，不做任何推断）**：本沙箱**无 Docker daemon**（`docker` 命令不存在），因此
++镜像构建（backend/frontend/runner-hash/runner-convert）、容器启动、健康检查实际收敛、
++`docker compose` 模式的备份（`pg_dump` + MinIO 卷打包）与恢复演练均**未实跑**。
++上述必须由具备 Docker 的主机在首次部署时完成（见第 7 节检查清单）。
++
++## 5. 已知限制
++
++1. 全链路容器化形态未实跑；`deploy/backup.sh` 的 compose 模式（`pg_dump`、`minio-data.tar.gz`）仅完成脚本级验证。
++2. worker 直挂 `/var/run/docker.sock`（等价宿主 root，架构 D5 风险）。gid 对齐已做双保险（`group_add` + entrypoint 建组），若仍报权限错误，核对 `DOCKER_GID` 与宿主机 `getent group docker`。
++3. 默认不生成预签名 URL，下载/预览经后端转发（≤200MiB 产物可接受）；直连 MinIO 需自行提供 HTTPS 端点。
++4. SSE（`/api/v1/jobs/*/events`）在 Caddy 中直连 backend 绕过 Next；不经 Caddy 直接访问 `:3000` 时事件流可能被 Next 缓冲（功能仍降级为轮询，不影响正确性）。
++5. `local` 执行器无隔离，仅限开发；生产必须 `NOBADY_EXECUTOR=docker`（compose 已固定）。
++6. 预览仅图片/PDF/文本/JSON，超过 `NOBADY_MAX_PREVIEW_BYTES` 需下载；旧二进制 `doc/xls/ppt` 只支持转 PDF。
++7. 无注册入口、无 TOTP、无 API Token；登录限流为进程内滑动窗口（单实例假设）。
++8. 日志为容器 json-file（10m × 3，`docker compose logs` 查看），未接集中日志/告警。
++
++## 6. 回滚方式
++
++- **仅回滚应用镜像/代码**：在目标机 `git checkout <上一可用 tag 或提交>` 后 `docker compose up -d --build backend worker frontend`。数据卷（`pgdata`/`miniodata`/`redisdata`）保持不变。
++- **回滚伴随数据变更**：不要先跑 `alembic downgrade`（`0002_library` 的 downgrade 会删库表）。正确顺序是
++  `docker compose stop backend worker` → 用最近备份恢复（`psql` 导入 `postgres.sql` + 还原 `minio-data.tar.gz`，或本地模式 sqlite + blobs）→ 切回旧版本 → 启动。
++- **完全下线**：`docker compose down`（保留卷）；`docker compose down -v` 会删除数据卷，仅在确认无数据价值时使用。
++- 数据库迁移只能向前：本次 rc1 未新增迁移，与 `a50fbab` 相同（head = `0002_library`）。
++
++## 7. 首次部署检查清单（上线前必须人工确认）
++
++环境与密钥
++- [ ] `deploy/.env` 由 `.env.example` 复制并全部改掉 `change-me-*`；`.env` 未入库（`.gitignore` 已含 `.env`）
++- [ ] `NOBADY_SECRET_KEY` 为随机 48 字节；`NOBADY_ADMIN_PASSWORD` 为强口令
++- [ ] 密钥/口令离线另存（备份不包含 `.env` 与主密钥）
++- [ ] `NOBADY_COOKIE_SECURE=true`（走 HTTPS 时）；`NOBADY_ENV=prod`
++
++主机与运行时
++- [ ] Docker Engine 24+ / Compose v2 可用；`docker compose config` 通过
++- [ ] `NOBADY_JOB_ROOT` 为宿主绝对路径且可写；与容器内路径一致（脚本已保证，切勿只改一侧）
++- [ ] `DOCKER_GID` == 宿主 `getent group docker` 的 gid
++- [ ] 端口仅绑定 `127.0.0.1`（8000/3000/9001）；如需公网仅开放 80/443 并启用 proxy profile
++- [ ] 磁盘余量与日志轮转生效（单容器 30MiB 上限）
++
++镜像与依赖
++- [ ] `docker compose --profile runners build runner-hash runner-convert` 成功
++- [ ] `docker images` 中存在 `nobady/backend:0.1.0`、`nobady/runner-hash:0.1`、`nobady/runner-convert:0.1`
++- [ ] 迁移自动执行成功（backend 容器日志出现 `alembic` 完成、`/health/ready` 为 ok）
++
++上线后
++- [ ] `/api/v1/health/ready` 三项 checks 均 ok；`/api/v1/health` 的 version == `0.1.0-rc1`
++- [ ] 登录 → 转换 docx→PDF → 下载 sha256 一致（工具容器真实执行）
++- [ ] `deploy/backup.sh`（compose 模式）跑通并留存 `SHA256SUMS`；`deploy/restore-drill.sh` 在本地备份上 PASS
++- [ ] 回滚脚本/步骤已由运维复述一遍，确认可在 30 分钟内执行
++
++## 8. 发布物
++
++- Git bundle：`dist/nobady-v0.1.0-rc1.bundle`（含 `feature/p1-mvp` 全量历史）
++- 相对上一可用基线的补丁：`dist/v0.1.0-rc1.patch`（`a50fbab..HEAD`）
++- 生成命令：
++
++```bash
++git bundle create dist/nobady-v0.1.0-rc1.bundle --branches
++git diff a50fbab..HEAD > dist/v0.1.0-rc1.patch
++```
++
++> 本次未推送远程、未改动 `main`、未强推。
