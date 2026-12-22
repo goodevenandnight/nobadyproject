@@ -1,6 +1,6 @@
 # nobadyproject
 
-私用工具与知识平台。当前处于 **P1 初代测试版本**：在 P0 底座（登录、任务、沙箱执行、产物下载）之上，打通「文件转换 → 资料库归档 → 检索」闭环，其余模块保留占位入口。P2（工作中心 / 知识库 / 博客）已完成设计冻结，尚未实现，见 [P2 设计](docs/p2-design.md)。
+私用工具与知识平台。当前处于 **P2 测试版本（v0.2.0）**：在 P1「文件转换 → 资料库归档 → 检索」之上，补齐 **工作中心**（项目/任务/交付物引用/工作日志）、**知识库**（Markdown + `[[双链]]` + 反链 + 搜索）与 **博客**（草稿 → 发布 → 独立静态公开站 → 下线）三条闭环，P2 设计与契约见 [P2 设计](docs/p2-design.md)、[接口契约 v1 §5](docs/api-contract-v1.md)。
 
 - 技术栈：Python 3.12 + FastAPI + SQLAlchemy 2 + Alembic｜TypeScript + Next.js（App Router）+ Ant Design｜PostgreSQL 16｜Redis 7｜MinIO（S3 兼容）
 - 部署形态：单台 Linux 主机 + Docker Compose；私用平台默认不直接暴露公网（Tailscale/WireGuard 或 Caddy 反代 + 全站登录）
@@ -10,12 +10,14 @@
 
 ```
 backend/            FastAPI 应用 + worker（同镜像、不同入口）
-  app/api/          auth / health / tools / jobs / artifacts / assets / tags 路由
+  app/api/          auth / health / tools / jobs / artifacts / assets / tags / work / kb / blog 路由
   app/services/     storage / manifest / executor / jobs / events / audit / library
-  app/models.py     core 表 + lib_* 资料库表（users/sessions/blobs/jobs/.../lib_assets）
-  alembic/          迁移（0001_initial_core_schema、0002_library_schema）
-  tests/            pytest（sqlite + local 执行器，无需 Docker）
-frontend/           Next.js：登录、主框架、工具箱运行页、任务详情（SSE）、资料库、占位页
+                    + tagging / markdown / work / kb / references / blog / blog_site（P2）
+  app/templates/blog/  公开站 Jinja2 模板 + blog.css（无 JS）
+  app/models.py     core 表 + lib_* 资料库表 + work_* / kb_* / blog_*（P2）
+  alembic/          迁移（0001 core、0002 library、0003 work、0004 kb、0005 blog）
+  tests/            pytest（sqlite + local 执行器，无需 Docker；含 P2 三模块测试）
+frontend/           Next.js：登录、工具箱、任务（SSE）、资料库、工作中心、知识库、博客后台
 runners/hash/       示例工具镜像（python:3.12-alpine）
 runners/convert/    文件转换镜像（Pandoc + LibreOffice + 中文字体）
 ext/hash/tool.yaml          示例适配器 manifest（L2 契约）
@@ -45,7 +47,7 @@ docker compose up -d --build
 
 # 3) 检查
 curl -s http://127.0.0.1:8000/api/v1/health/ready
-curl -s http://127.0.0.1:8000/api/v1/health | grep version   # 应为发布版本 0.1.0-rc1
+curl -s http://127.0.0.1:8000/api/v1/health | grep version   # 应为发布版本 0.2.0
 docker compose ps                                            # backend/worker/frontend 应为 healthy
 # 浏览器访问 http://127.0.0.1:3000 ，用 NOBADY_ADMIN_USERNAME / NOBADY_ADMIN_PASSWORD 登录
 ```
@@ -56,6 +58,7 @@ docker compose ps                                            # backend/worker/fr
 - 若 worker 报 docker 权限错误，检查 `DOCKER_GID` 是否等于宿主机 `getent group docker` 的 gid（entrypoint 也会按 socket 实际 gid 补组）。
 - 下载/预览默认由后端流式转发；要直连 MinIO 请配置浏览器可达的 `NOBADY_S3_PUBLIC_ENDPOINT_URL`（否则预签名地址指向内部 `minio:9000`，浏览器不可达）。
 - 日志为容器 json-file（10m × 3）：`docker compose logs -f backend worker`。
+- **P2 博客公开站**：`backend` 把静态文件写入 `blogdist` 卷，`caddy` 以只读方式在同一卷上做纯静态 `file_server`；启用 `--profile proxy` 并设置 `APP_DOMAIN` / `BLOG_DOMAIN` 后，`https://blog.<domain>` 与平台主站完全隔离（无 Cookie、无 `/api`）。CSP 等安全响应头在 [deploy/Caddyfile](deploy/Caddyfile) 中定义。
 
 停止：`docker compose down`（保留数据卷）；`docker compose down -v` 会删除数据卷。
 
@@ -81,6 +84,15 @@ pnpm dev            # http://localhost:3000，/api/v1 由 Next 转发到 127.0.0
 ```
 
 登录账号来自 `backend/.env` 的 `NOBADY_ADMIN_USERNAME` / `NOBADY_ADMIN_PASSWORD`（默认 `admin` / `dev-password`）。
+
+本地默认博客静态目录是 `backend/var/blog-site/`（`NOBADY_BLOG_DIST_DIR`）。发布文章后用任意静态服务器预览公开站：
+
+```bash
+cd backend && python3 -m http.server 8081 --directory var/blog-site
+# http://localhost:8081/ 首页 · /posts/<slug>.html · /tags/<标签>.html · /feed.xml
+```
+
+公开站只包含 `status=published` 的文章，渲染在白名单目录内完成（临时目录原子替换）。
 
 ## 常用命令
 
@@ -116,9 +128,14 @@ pnpm lint && pnpm typecheck && pnpm test && pnpm build
 | 资料库 | **P1** | 上传、列表、详情、搜索、标签、预览、下载 |
 | 产物归档 | **P1** | `POST /jobs/{id}/archive`，引用同一 blob 不复制文件 |
 | 内容去重 | **P1** | sha256 内容寻址；上传按 `(sha256, title)`、归档按 `source_artifact_id` 幂等 |
-| 前端骨架 | **P1** | 工具箱运行页、任务列表/详情（SSE）、资料库列表/详情；工作中心/知识库/扩展中心/博客为占位页 |
+| 前端骨架 | **P1** | 工具箱运行页、任务列表/详情（SSE）、资料库列表/详情 |
+| 工作中心 | **P2** | 项目/任务/交付物引用/工作日志四表；进度与统计实时计算，无执行端点 |
+| 知识库 | **P2** | 笔记 CRUD、`[[双链]]`/别名/红链、反链、搜索（标题/正文/标签）、`asset://` 引用 |
+| 博客后台 | **P2** | 草稿编辑、服务端预览与警告、publish/unpublish 唯一状态入口 |
+| 博客公开站 | **P2** | Jinja2 静态渲染（index/posts/tags/archive/about/feed.xml），Caddy 独立域名只读托管 |
+| 资料反查 | **P2** | `GET /assets/{id}/references`：被哪些笔记与工作项引用 |
 
-尚未实现（按计划后续阶段）：TOTP、API Token、URL 收藏抓取、集合管理、SSE 事件归档、图片/音视频转换、固件提取、SSH、知识库/RAG、扫描类能力。**工作中心 / 知识库 / 博客已完成 P2 设计与契约（见 [docs/p2-design.md](docs/p2-design.md)），代码待实施。**
+尚未实现（按计划后续阶段）：TOTP、API Token、URL 收藏抓取、集合管理、SSE 事件归档、图片/音视频转换、固件提取、SSH、知识库向量检索/RAG、扫描类能力。工作中心/知识库/博客已在 P2 落地；扩展中心仍为占位页。
 
 ## 实际验证结果（P1）
 
@@ -142,6 +159,22 @@ pnpm lint && pnpm typecheck && pnpm test && pnpm build
 
 复现命令见 [docs/p1-todos.md](docs/p1-todos.md) 与下方「本地开发」；完整验证日志见 `dist/p1-http-verification.log`、`dist/p1-ui-verification.log`（交付产物，不在 Git 中）。
 
+## 实际验证结果（P2，2026-12-22）
+
+本沙箱**没有 Docker daemon**，因此 P2 用 sqlite + local 存储 + 本地静态服务器 + 无头 Chrome 完成真实验证；PostgreSQL/Caddy/Compose 只做了迁移 DDL 与配置静态校验，未实跑（见「已知问题」）。
+
+- 后端质量门禁：`ruff check` / `ruff format --check` 通过，`mypy app` 通过（42 个源文件）
+- `uv run pytest -q`：**83 passed**（P1 的 23 个测试无回归 + P2 60 个）
+- 迁移：`alembic upgrade head` 新建 26 张表（0003 work / 0004 kb / 0005 blog）；`downgrade 0002_library` 后 10 张 P2 表全部移除，再 `upgrade head` 恢复；`alembic upgrade head --sql` 生成 PostgreSQL DDL（含 `ck_work_links_owner` 与两个部分唯一索引 `uq_work_links_item/project`）
+- OpenAPI：运行时 `GET /api/v1/openapi.json` 共 **46 个路径 / 70 个 schema**，快照已重建到 [docs/openapi-v1.json](docs/openapi-v1.json)
+- 三闭环 HTTP 真实验证 **36/36 通过**（`dist/p2-http-verification.log`）：
+  1. 建项目 → 3 个任务 → 引用资料与笔记 → 全部完成（进度 100%）→ 项目 completed；`GET /assets/{id}/references` 同时返回笔记与工作项
+  2. 写笔记 → `[[双链]]` / 别名 / 红链 → 反链 → 搜索与标签筛选 → 预览转义脚本
+  3. 笔记转草稿（首次 201、重复 200 幂等）→ 发布 → 公开站文章页与 RSS（无 `Set-Cookie`、无 `/api`、不泄露 UUID）→ 下线后 404
+- 契约负例：`limit=101` → 422 统一错误体；PATCH `status` → 400；重复引用 → 409 `work_link_exists`；`asset://` 发布 → 409 `blog_private_reference`；工作中心 11 个路径中无执行/扫描端点
+- 前端：`pnpm lint` / `typecheck` / `test`（14 passed）/ `build`（20 条路由）通过；无头 Chrome（真实登录）端到端 **18/18 通过**、控制台错误 **0**，截图在 `dist/p2-ui/`（`dist/p2-ui-verification.log`）
+- 备份演练：对 P2 真实数据（work_projects=1、work_items=3、work_links=2、work_logs=1、kb_notes=3、kb_links=2、blog_posts=2、blobs=1）执行本地备份 + 还原，`integrity_check=ok`、blob sha256 一致；博客静态站不入备份，恢复后 `POST /api/v1/blog/rebuild` 重建
+
 ## 备份与恢复演练（P1）
 
 ```bash
@@ -159,6 +192,7 @@ deploy/restore-drill.sh deploy/backups/<时间戳>
 - 本地模式产物：`db.sqlite`、`blobs.tar.gz`、`stats.json`、`SHA256SUMS`。
 - compose 模式产物：`postgres.sql`（`pg_dump`）、`minio-data.tar.gz`（MinIO 数据卷）、`SHA256SUMS`；`.env` 与主密钥不随备份保存，需离线单独保管。
 - 恢复演练会执行 `PRAGMA integrity_check`，并逐个比对 `blobs` 表中 sha256 与还原文件内容。
+- P2 起 `stats.json` 额外统计 `work_projects/work_items/work_links/work_logs/kb_notes/kb_links/blog_posts`；博客静态站（`backend/var/blog-site`）是派生数据，**不入备份**，恢复后调用 `POST /api/v1/blog/rebuild` 或重新发布即可。
 - **实际演练结果（2026-12-22，本沙箱）**：对 P1 真实数据（`jobs=1`、`blobs=23`、`lib_assets=24`、`tags=4`）执行本地备份并还原到临时目录，`integrity_check=ok`，23 个 blob 的 sha256 全部一致，演练通过；日志见 `dist/p1-backup-drill.log`。
 - compose 灾难恢复：先恢复 `deploy/.env`，`docker compose up -d postgres minio`，再 `psql` 导入 `postgres.sql`、把 `minio-data.tar.gz` 解回数据卷，最后启动 `backend/worker/frontend`。
 
@@ -171,13 +205,19 @@ deploy/restore-drill.sh deploy/backups/<时间戳>
 5. 预览仅支持图片、PDF、文本/JSON 四类，超过 `NOBADY_MAX_PREVIEW_BYTES`（默认 20MiB）需下载查看。
 6. SSE 的 `cursor` 基于 `job_events.id`，事件表暂未做归档；Redis 缺失时每 0.8s 轮询数据库。
 7. 未实现 TOTP 二次验证、API Token（均列入 P1/P4 待办）；备份脚本目前完整验证的是本地 sqlite 模式，compose 模式需在有 Docker 的主机首次实跑。
+8. **P2 未在本沙箱实跑 Docker/Caddy/PostgreSQL**：compose 只做配置审阅，`caddy validate` 因无 Caddy 二进制未执行；博客公开站的独立域名、CSP 头与只读卷需在目标机首次部署时验证。
+9. 双链出边按 `target_key` 去重（`kb_links` 唯一约束）：`[[B]]` 与 `[[B|别名]]` 共用一条边，别名只在渲染层生效；这与 P2 设计 §8.2 的「出链 3 条」示例措辞不一致，实现以数据模型约束为准。
+10. `kb_note_assets` 对 `lib_assets` 有外键，因此**已保存**的资料引用总是 `resolved=true`；`resolved=false` 只出现在 `/kb/preview`（正文引用了不存在的资料）。删除资料后引用行由外键级联清理。
+11. 博客静态站构建使用进程内 `asyncio.Lock`，假设单 backend 实例；多实例部署需要分布式锁或专用构建进程。
+12. 工作中心前端第三个 Tab 展示「工作日志」（契约没有全局引用列表端点），项目级/任务级引用在项目详情的「资料」Tab 内按两条分组展示。
 
 ## 文档
 
-- [发布说明 v0.1.0-rc1](docs/release-v0.1.0-rc1.md)（部署候选版本：变更、启动步骤、验证结果、回滚、首次部署检查清单）
-- [P2 设计](docs/p2-design.md)（工作中心 / 知识库 / 博客：数据模型、API 契约、前端路由、验收与 ADR，设计冻结待实施）
-- [P2 待办与接入点](docs/p2-todos.md)（给全栈工程师的实施顺序、契约注意点与验收清单）
-- [P2 OpenAPI 目标稿](docs/openapi-p2-draft.json)（设计稿，非运行时快照）
+- [发布说明 v0.2.0](docs/release-v0.2.0.md)（P2 变更、升级步骤、验证结果、回滚与已知问题）
+- [发布说明 v0.1.0-rc1](docs/release-v0.1.0-rc1.md)（P1 部署候选版本）
+- [P2 设计](docs/p2-design.md)（工作中心 / 知识库 / 博客：数据模型、API 契约、前端路由、验收与 ADR）
+- [P2 待办与接入点](docs/p2-todos.md)（实施顺序、契约注意点与验收清单，已完成）
+- [P2 OpenAPI 目标稿](docs/openapi-p2-draft.json)（设计稿，保留作历史对照；运行时快照见 openapi-v1.json）
 - [架构基线 v1.0](docs/architecture-v1.0.md)（含 ADR-P0 决策冻结）
 - [接口契约 v1](docs/api-contract-v1.md)（错误体、状态机、SSE、manifest）
 - [OpenAPI 快照](docs/openapi-v1.json)（由 FastAPI 生成，运行时 `/api/v1/docs` 可交互调试）

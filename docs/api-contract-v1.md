@@ -20,15 +20,15 @@
 |---|---|---|
 | 400 | `invalid_params` / `payload_too_large` | 参数或文件不合法 |
 | 401 | `unauthorized` | 未登录 / 会话过期 |
-| 404 | `tool_not_found` / `job_not_found` / `artifact_not_found` / `asset_not_found` | 资源不存在 |
-| 409 | `job_not_cancelable` / `job_not_archivable` | 任务已进入终态 / 任务未成功或无产物，不能归档 |
+| 404 | `tool_not_found` / `job_not_found` / `artifact_not_found` / `asset_not_found` / `project_not_found` / `work_item_not_found` / `work_link_not_found` / `work_log_not_found` / `link_target_not_found` / `note_not_found` / `blog_post_not_found` | 资源不存在 |
+| 409 | `job_not_cancelable` / `job_not_archivable` / `project_not_empty` / `invalid_status_transition` / `work_link_exists` / `work_link_forbidden` / `note_title_conflict` / `blog_slug_conflict` / `blog_slug_locked` / `blog_post_published` / `blog_post_not_published` / `blog_private_reference` / `blog_disabled` | 状态冲突 / 唯一性冲突 / 公私边界拒绝 |
 | 413 | `payload_too_large` | 超出全局或工具声明的大小上限 |
 | 415 | `preview_not_supported` | 该 MIME 类型不支持在线预览 |
 | 422 | `validation_error` | 请求结构不合法（FastAPI 校验） |
 | 429 | `too_many_attempts` | 登录失败次数超限 |
 | 500 | `internal_error` | 未预期异常（不返回堆栈） |
 
-> P2 新增错误码（`project_not_found` / `invalid_status_transition` / `note_title_conflict` / `blog_private_reference` 等）见 [P2 设计 §附录 A](p2-design.md#附录-ap2-新增错误码)，实现时同步维护本表。
+> P2 新增错误码已并入上表，完整语义见 [P2 设计 §附录 A](p2-design.md#附录-ap2-新增错误码)。静态站渲染失败统一返回 `500 blog_render_failed`（发布失败会回滚为草稿并清空 `published_at`）。
 
 ## 2. 端点
 
@@ -234,9 +234,9 @@ P4 预留（字段可写但未实现）：多输入 `type: artifact`、`report-s
 
 ---
 
-## 5. P2 增量契约（设计定稿，待实现）
+## 5. P2 增量契约（v0.2.0 已实现）
 
-> 完整字段、状态机、验收与 ADR 见 [p2-design.md](p2-design.md)；目标稿 [openapi-p2-draft.json](openapi-p2-draft.json)。本节是给实施者的契约摘要，**当前运行时尚未提供这些端点**。
+> 完整字段、状态机、验收与 ADR 见 [p2-design.md](p2-design.md)；运行时快照见 [openapi-v1.json](openapi-v1.json)（已包含全部 P2 端点）。设计目标稿 [openapi-p2-draft.json](openapi-p2-draft.json) 保留作历史对照。
 
 ### 5.1 通用
 
@@ -280,8 +280,10 @@ P4 预留（字段可写但未实现）：多输入 `type: artifact`、`report-s
 | GET | `/assets/{asset_id}/references` | 反查引用该资料的笔记与工作项 |
 
 - 标题按「小写 + 空白压缩」归一化唯一，冲突 `409 note_title_conflict`。
+- 出边按 `target_key` 去重（`kb_links` 唯一约束 `(from_note_id, target_key)`）：`[[B]]` 与 `[[B|别名]]` 共用一条边；别名只在渲染 HTML 中体现。
+- 详情响应额外返回 `html`（服务端渲染结果），便于前端零依赖展示；`asset_refs` 仅包含仍存在的资料（外键约束）。
 - `[[标题]]` / `[[标题|别名]]` 存为出边；未命中返回 `resolved=false`；重命名不改写引用方正文。
-- `[文字](asset://<uuid>)` 保存时入 `kb_note_assets`（只增不删）；资料不存在时仍保存，`resolved=false`。
+- `[文字](asset://<uuid>)` 保存时入 `kb_note_assets`（只增不删）；资料不存在时预览返回 `resolved=false`，保存只登记仍存在的资料（`kb_note_assets` 对 `lib_assets` 有外键）。
 - 搜索为大小写不敏感子串匹配（标题/正文/标签），转义 `%` 与 `_`。
 
 ### 5.4 博客（后台，私有）

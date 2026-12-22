@@ -1,5 +1,8 @@
 # P2 待办与接入点（给全栈工程师）
 
+> **实施状态（2026-12-22）**：P2.0–P2.7 已完成，交付于 `feature/p2-core`（v0.2.0）。
+> 验证结果见 [release-v0.2.0.md](release-v0.2.0.md)；迁移 head 为 `0005_blog`。
+>
 > 设计依据：[p2-design.md](p2-design.md)（v1.0 冻结）｜接口契约：[api-contract-v1.md](api-contract-v1.md)｜目标稿：[openapi-p2-draft.json](openapi-p2-draft.json)
 > 分支：`feature/p2-core`（基线 `feature/p1-mvp @ ac42e21`）｜本文档只描述任务，不含实现
 > 范围：工作中心 + 知识库 + 博客；**不写扫描/执行能力**。
