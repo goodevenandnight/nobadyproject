@@ -754,6 +754,23 @@
             }
           },
           {
+            "name": "source_job_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source Job Id"
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,

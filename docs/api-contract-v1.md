@@ -140,7 +140,7 @@ data: {"status":"succeeded"}
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | POST | `/assets` | `multipart/form-data`：`file`（必填）、`title`、`description`、`tags`（JSON 数组字符串） |
-| GET | `/assets?q=&tag=&kind=&source_type=&limit=&offset=` | 列表与检索，返回 `{items, total}` |
+| GET | `/assets?q=&tag=&kind=&source_type=&source_job_id=&limit=&offset=` | 列表与检索，返回 `{items, total}`；`source_job_id` 用于回查某任务的归档产物 |
 | GET | `/assets/{id}` | 详情，额外返回 `source_url` 与 `meta` |
 | PUT | `/assets/{id}/tags` | `{"tags": ["a","b"]}`，整体替换标签 |
 | GET | `/assets/{id}/preview` | 在线预览（inline）；图片/PDF/文本/JSON，超限或类型不支持返回 415/413 |
@@ -172,7 +172,8 @@ data: {"status":"succeeded"}
 
 - 上传去重：内容按 sha256 内容寻址；相同内容 + 相同标题的重复上传返回已有条目，`deduplicated=true`，不新增 blob。
 - 同内容不同标题允许建多个条目，但底层 blob 只有一份。
-- 搜索 `q` 匹配标题、文件名、描述与标签；`tag` 精确匹配标签名。
+- 上传超限返回 `413 payload_too_large`；空文件返回 `400 invalid_params`。
+- 搜索 `q` 匹配标题、文件名、描述与标签；`tag` 精确匹配标签名；`GET /tags` 只返回仍被引用的标签（零计数标签不出现）。
 - 预览上限由 `NOBADY_MAX_PREVIEW_BYTES`（默认 20MiB）控制。
 
 ### 2.8 任务产物归档（P1 新增）
@@ -211,6 +212,7 @@ data: {"status":"succeeded"}
 执行约定：
 
 - 容器内输入挂载为只读 `/work/in/<input.name>`；输出目录固定 `/work/out`（可写）。
+- 后端会校验上传文件的 `Content-Type` 是否匹配 `inputs[].accept`（支持 `*/*` 与 `type/*` 通配）；不匹配返回 `400 invalid_params`，超出 `max_size` 或全局上限返回 `413 payload_too_large`。
 - 根文件系统只读，`/tmp` 为 64MB tmpfs；非 root、`--cap-drop ALL`、`no-new-privileges`、无网络。
 - 退出码 0 且未超时/取消 → 收集 `/work/out` 下所有普通文件（跳过符号链接与越界路径），按 sha256 内容寻址入库。
 - 产物数量与总体积上限：`NOBADY_MAX_ARTIFACT_COUNT` / `NOBADY_MAX_ARTIFACT_BYTES`。

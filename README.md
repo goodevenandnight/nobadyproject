@@ -119,19 +119,41 @@ pnpm lint && pnpm typecheck && pnpm test && pnpm build
 
 - `uv run ruff check .` / `uv run ruff format --check .`：通过
 - `uv run mypy app`：通过（31 个源文件）
-- `uv run pytest -q`：**21 passed**（P0 的 15 个测试无回归 + 资料库 4 个 + 转换 2 个）
-- `uv run alembic upgrade head`：sqlite 建表成功（15 张表）；`alembic upgrade head --sql` 可生成 PostgreSQL DDL
-- 真实 HTTP 闭环（`local` 执行器）：
-  1. 登录 → 生成 `sample.docx` 并提交 `convert-document`（target=pdf）
-  2. worker 执行 Pandoc + LibreOffice，产出 `sample.pdf`（33398 字节）
-  3. 下载产物校验 `%PDF` 头与 sha256 一致
-  4. `POST /jobs/{id}/archive` 归档 → 资料条目引用同一 sha256；重复归档幂等
-  5. `GET /assets?q=sample` 与 `GET /assets?tag=转PDF` 均可检索
-  6. `GET /assets/{id}/preview` 返回 PDF，`download` 的 sha256 与产物一致
+- `uv run pytest -q`：**23 passed**（P0 的 15 个测试无回归 + 资料库 6 个 + 转换 2 个）
+- `uv run alembic upgrade head`：sqlite 建表成功（15 张业务表 + alembic_version）；`alembic upgrade head --sql` 可生成 PostgreSQL DDL
+- 真实 HTTP 回归（`local` 执行器）：
+  1. 空文件上传返回 `400 invalid_params`；超出 manifest `accept` 的 MIME 返回 `400`
+  2. 上传 21 条资料后 `limit=20&offset=20` 分页正确、两页无重叠
+  3. 移除某资料全部标签后，零计数标签不再出现在 `GET /tags`
+  4. 登录 → docx 提交 `convert-document` → worker 产出 PDF，下载校验 `%PDF` 与 sha256
+  5. 归档产物 → 重复归档幂等 → `GET /assets?source_job_id=...` 可回查
+  6. 标签检索、PDF 预览、资料下载 sha256 全部一致
   7. 同一 docx 重复上传：`deduplicated` 由 `false` → `true`，复用同一资料条目
+- 前端无头浏览器验收（Chrome + Puppeteer）：空文件错误条在弹窗内可见、资料库第 2 页可达、转换工具默认值显示 `pdf`、任务详情刷新后仍显示已归档条目、后端 500 时登录页提示「服务暂不可用」、控制台错误 **0** 条
+- 全新克隆复现：`git clone` → `cd backend && cp .env.example .env && uv sync && uv run alembic upgrade head` 自动创建 `backend/var/` 并建库成功，克隆内 `pytest` 23 passed；前端 `pnpm install --frozen-lockfile && pnpm typecheck` 通过
 - `pnpm lint` / `pnpm typecheck` / `pnpm test`（4 passed）/ `pnpm build`：通过（12 个路由，含 `/jobs/[id]`、`/library/[id]`、`/toolbox/[tool]`）
 
-复现命令见 [docs/p1-todos.md](docs/p1-todos.md) 与下方「本地开发」；完整验证日志见 `dist/p1-http-verification.log`（交付产物，不在 Git 中）。
+复现命令见 [docs/p1-todos.md](docs/p1-todos.md) 与下方「本地开发」；完整验证日志见 `dist/p1-http-verification.log`、`dist/p1-ui-verification.log`（交付产物，不在 Git 中）。
+
+## 备份与恢复演练（P1）
+
+```bash
+# 备份：自动识别本地 sqlite 或 compose（PostgreSQL + MinIO）
+deploy/backup.sh
+# 强制指定模式
+BACKUP_MODE=local deploy/backup.sh
+BACKUP_MODE=compose deploy/backup.sh
+
+# 恢复演练：还原最近一次本地备份到临时目录，校验数据库完整性与全部 blob 哈希
+deploy/restore-drill.sh
+deploy/restore-drill.sh deploy/backups/<时间戳>
+```
+
+- 本地模式产物：`db.sqlite`、`blobs.tar.gz`、`stats.json`、`SHA256SUMS`。
+- compose 模式产物：`postgres.sql`（`pg_dump`）、`minio-data.tar.gz`（MinIO 数据卷）、`SHA256SUMS`；`.env` 与主密钥不随备份保存，需离线单独保管。
+- 恢复演练会执行 `PRAGMA integrity_check`，并逐个比对 `blobs` 表中 sha256 与还原文件内容。
+- **实际演练结果（2026-12-22，本沙箱）**：对 P1 真实数据（`jobs=1`、`blobs=23`、`lib_assets=24`、`tags=4`）执行本地备份并还原到临时目录，`integrity_check=ok`，23 个 blob 的 sha256 全部一致，演练通过；日志见 `dist/p1-backup-drill.log`。
+- compose 灾难恢复：先恢复 `deploy/.env`，`docker compose up -d postgres minio`，再 `psql` 导入 `postgres.sql`、把 `minio-data.tar.gz` 解回数据卷，最后启动 `backend/worker/frontend`。
 
 ## 已知问题与限制
 
@@ -141,7 +163,7 @@ pnpm lint && pnpm typecheck && pnpm test && pnpm build
 4. 资料库 P1 只做「上传 + 任务产物归档」；URL 收藏/抓取、集合（`collections` 表已建）接口未开放。
 5. 预览仅支持图片、PDF、文本/JSON 四类，超过 `NOBADY_MAX_PREVIEW_BYTES`（默认 20MiB）需下载查看。
 6. SSE 的 `cursor` 基于 `job_events.id`，事件表暂未做归档；Redis 缺失时每 0.8s 轮询数据库。
-7. 未实现 TOTP 二次验证、API Token、备份脚本与恢复演练（均列入 P1/P4 待办）。
+7. 未实现 TOTP 二次验证、API Token（均列入 P1/P4 待办）；备份脚本目前完整验证的是本地 sqlite 模式，compose 模式需在有 Docker 的主机首次实跑。
 
 ## 文档
 
