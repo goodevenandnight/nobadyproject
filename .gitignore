@@ -30,3 +30,6 @@ next-env.d.ts
 
 # 交付物（patch / bundle）
 dist/
+
+# 备份产物（deploy/backup.sh）
+deploy/backups/
