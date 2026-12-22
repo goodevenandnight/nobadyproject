@@ -8,6 +8,12 @@ if [ "$(id -u)" = "0" ]; then
     chown -R appuser:appuser "$NOBADY_JOB_ROOT"
   fi
 
+  # 博客静态站卷（blogdist）由 Docker 以 root 创建，需改为 appuser 可写：
+  # backend 发布/重建时写入，Caddy 侧只读挂载同一卷
+  if [ -n "${NOBADY_BLOG_DIST_DIR:-}" ] && [ -d "$NOBADY_BLOG_DIST_DIR" ]; then
+    chown -R appuser:appuser "$NOBADY_BLOG_DIST_DIR"
+  fi
+
   # worker 需要访问 /var/run/docker.sock：compose 的 group_add 在 gosu 降权后会丢失，
   # 这里按 socket 实际 gid 建组并把 appuser 加入，两种机制任一生效即可
   socket=${DOCKER_SOCKET:-/var/run/docker.sock}
