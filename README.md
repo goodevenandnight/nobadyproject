@@ -173,7 +173,7 @@ pnpm lint && pnpm typecheck && pnpm test && pnpm build
   3. 笔记转草稿（首次 201、重复 200 幂等）→ 发布 → 公开站文章页与 RSS（无 `Set-Cookie`、无 `/api`、不泄露 UUID）→ 下线后 404
 - 契约负例：`limit=101` → 422 统一错误体；PATCH `status` → 400；重复引用 → 409 `work_link_exists`；`asset://` 发布 → 409 `blog_private_reference`；工作中心 11 个路径中无执行/扫描端点
 - 前端：`pnpm lint` / `typecheck` / `test`（14 passed）/ `build`（20 条路由）通过；无头 Chrome（真实登录）端到端 **18/18 通过**、控制台错误 **0**，截图在 `dist/p2-ui/`（`dist/p2-ui-verification.log`）
-- 备份演练：对 P2 真实数据（work_projects=1、work_items=3、work_links=2、work_logs=1、kb_notes=3、kb_links=2、blog_posts=2、blobs=1）执行本地备份 + 还原，`integrity_check=ok`、blob sha256 一致；博客静态站不入备份，恢复后 `POST /api/v1/blog/rebuild` 重建
+- 备份演练：对 P2 真实数据（work_projects=1、work_items=3、work_links=2、work_logs=1、kb_notes=3、kb_links=2、blog_posts=2、blobs=1）执行本地备份 + 还原，`integrity_check=ok`、blob sha256 一致；v0.2.0 起备份同时包含 `blog-site.tar.gz`（也可 `POST /api/v1/blog/rebuild` 重建）
 
 ## 备份与恢复演练（P1）
 
@@ -189,23 +189,23 @@ deploy/restore-drill.sh
 deploy/restore-drill.sh deploy/backups/<时间戳>
 ```
 
-- 本地模式产物：`db.sqlite`、`blobs.tar.gz`、`stats.json`、`SHA256SUMS`。
-- compose 模式产物：`postgres.sql`（`pg_dump`）、`minio-data.tar.gz`（MinIO 数据卷）、`SHA256SUMS`；`.env` 与主密钥不随备份保存，需离线单独保管。
-- 恢复演练会执行 `PRAGMA integrity_check`，并逐个比对 `blobs` 表中 sha256 与还原文件内容。
-- P2 起 `stats.json` 额外统计 `work_projects/work_items/work_links/work_logs/kb_notes/kb_links/blog_posts`；博客静态站（`backend/var/blog-site`）是派生数据，**不入备份**，恢复后调用 `POST /api/v1/blog/rebuild` 或重新发布即可。
-- **实际演练结果（2026-12-22，本沙箱）**：对 P1 真实数据（`jobs=1`、`blobs=23`、`lib_assets=24`、`tags=4`）执行本地备份并还原到临时目录，`integrity_check=ok`，23 个 blob 的 sha256 全部一致，演练通过；日志见 `dist/p1-backup-drill.log`。
-- compose 灾难恢复：先恢复 `deploy/.env`，`docker compose up -d postgres minio`，再 `psql` 导入 `postgres.sql`、把 `minio-data.tar.gz` 解回数据卷，最后启动 `backend/worker/frontend`。
+- 本地模式产物：`db.sqlite`、`blobs.tar.gz`、`blog-site.tar.gz`、`stats.json`、`SHA256SUMS`。
+- compose 模式产物：`postgres.sql`（`pg_dump`）、`minio-data.tar.gz`（MinIO 数据卷）、`blog-site.tar.gz`（`blogdist` 卷）、`stats.txt`（各表行数）、`SHA256SUMS`；`.env` 与主密钥不随备份保存，需离线单独保管。
+- 恢复演练会执行 `PRAGMA integrity_check`，逐个比对 `blobs` 表中 sha256 与还原文件内容，并校验 `blog-site.tar.gz` 可读。
+- P2 起 `stats.json` 统计 `work_projects/work_items/work_links/work_logs/kb_notes/kb_links/kb_note_tags/kb_note_assets/blog_posts/blog_post_tags`；博客静态站产物随备份保存（`blog-site.tar.gz`），产物异常时仍可用 `POST /api/v1/blog/rebuild` 重建。
+- **实际演练结果（2026-12-22，本沙箱）**：对 P1 真实数据（`jobs=1`、`blobs=23`、`lib_assets=24`、`tags=4`）执行本地备份并还原到临时目录，`integrity_check=ok`，23 个 blob 的 sha256 全部一致，演练通过；日志见 `dist/p1-backup-drill.log`。P2 复验见 [发布说明 v0.2.0](docs/release-v0.2.0.md)（含 `blog_posts=1` 与 `blog-site.tar.gz` 12 条目校验）。
+- compose 灾难恢复：先恢复 `deploy/.env`，`docker compose up -d postgres minio`，再 `psql` 导入 `postgres.sql`、把 `minio-data.tar.gz` / `blog-site.tar.gz` 解回对应数据卷，最后启动 `backend/worker/frontend`。
 
 ## 已知问题与限制
 
-1. **Docker Compose 未在本沙箱实际启动**（沙箱无 Docker daemon）。rc1 只做了配置静态校验（`docker compose config` / `caddy validate`），镜像构建与容器实跑需在目标机首次部署时完成，详见 [发布说明 v0.1.0-rc1](docs/release-v0.1.0-rc1.md)。
+1. **Docker Compose 未在本沙箱实际启动**（沙箱无 Docker daemon）。v0.2.0 做了配置静态校验（`docker compose config` 含全 profile / `caddy validate` / 干净库迁移 / 备份演练 / CSP 运行检查），镜像构建与容器实跑需在目标机首次部署时完成，详见 [发布说明 v0.2.0](docs/release-v0.2.0.md)。
 2. `local` 执行器无隔离，只用于开发与测试；生产必须 `NOBADY_EXECUTOR=docker`。
 3. **P1 转换工具只覆盖 Pandoc + LibreOffice**：沙箱无 libvips/ImageMagick/FFmpeg，图片/音视频转换未纳入；`doc/xls/ppt` 旧二进制格式只支持转 PDF。
 4. 资料库 P1 只做「上传 + 任务产物归档」；URL 收藏/抓取、集合（`collections` 表已建）接口未开放。
 5. 预览仅支持图片、PDF、文本/JSON 四类，超过 `NOBADY_MAX_PREVIEW_BYTES`（默认 20MiB）需下载查看。
 6. SSE 的 `cursor` 基于 `job_events.id`，事件表暂未做归档；Redis 缺失时每 0.8s 轮询数据库。
 7. 未实现 TOTP 二次验证、API Token（均列入 P1/P4 待办）；备份脚本目前完整验证的是本地 sqlite 模式，compose 模式需在有 Docker 的主机首次实跑。
-8. **P2 未在本沙箱实跑 Docker/Caddy/PostgreSQL**：compose 只做配置审阅，`caddy validate` 因无 Caddy 二进制未执行；博客公开站的独立域名、CSP 头与只读卷需在目标机首次部署时验证。
+8. **P2 发布准备未实跑 Docker/PostgreSQL**（沙箱无 Docker daemon）：`docker compose config`（含全 profile）、`caddy validate`、干净库迁移、备份/恢复演练、CSP 与站点隔离已用独立二进制与真实 Chromium 验证；镜像构建、容器启动与 Caddy 证书签发仍需目标机首次部署时确认，详见 [发布说明 v0.2.0](docs/release-v0.2.0.md)。
 9. 双链出边按 `target_key` 去重（`kb_links` 唯一约束）：`[[B]]` 与 `[[B|别名]]` 共用一条边，别名只在渲染层生效；这与 P2 设计 §8.2 的「出链 3 条」示例措辞不一致，实现以数据模型约束为准。
 10. `kb_note_assets` 对 `lib_assets` 有外键，因此**已保存**的资料引用总是 `resolved=true`；`resolved=false` 只出现在 `/kb/preview`（正文引用了不存在的资料）。删除资料后引用行由外键级联清理。
 11. 博客静态站构建使用进程内 `asyncio.Lock`，假设单 backend 实例；多实例部署需要分布式锁或专用构建进程。
