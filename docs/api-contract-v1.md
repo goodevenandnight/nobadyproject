@@ -20,9 +20,10 @@
 |---|---|---|
 | 400 | `invalid_params` / `payload_too_large` | 参数或文件不合法 |
 | 401 | `unauthorized` | 未登录 / 会话过期 |
-| 404 | `tool_not_found` / `job_not_found` / `artifact_not_found` | 资源不存在 |
-| 409 | `job_not_cancelable` | 任务已进入终态 |
+| 404 | `tool_not_found` / `job_not_found` / `artifact_not_found` / `asset_not_found` | 资源不存在 |
+| 409 | `job_not_cancelable` / `job_not_archivable` | 任务已进入终态 / 任务未成功或无产物，不能归档 |
 | 413 | `payload_too_large` | 超出全局或工具声明的大小上限 |
+| 415 | `preview_not_supported` | 该 MIME 类型不支持在线预览 |
 | 422 | `validation_error` | 请求结构不合法（FastAPI 校验） |
 | 429 | `too_many_attempts` | 登录失败次数超限 |
 | 500 | `internal_error` | 未预期异常（不返回堆栈） |
@@ -134,6 +135,62 @@ data: {"status":"succeeded"}
 - 断线重连用 `?cursor=<最后收到的 id>`；服务端以 `job_events.id` 作为游标。
 - Header：`Cache-Control: no-cache`、`X-Accel-Buffering: no`；Caddy 对该路径关闭缓冲。
 
+### 2.7 资料库（P1 新增）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/assets` | `multipart/form-data`：`file`（必填）、`title`、`description`、`tags`（JSON 数组字符串） |
+| GET | `/assets?q=&tag=&kind=&source_type=&limit=&offset=` | 列表与检索，返回 `{items, total}` |
+| GET | `/assets/{id}` | 详情，额外返回 `source_url` 与 `meta` |
+| PUT | `/assets/{id}/tags` | `{"tags": ["a","b"]}`，整体替换标签 |
+| GET | `/assets/{id}/preview` | 在线预览（inline）；图片/PDF/文本/JSON，超限或类型不支持返回 415/413 |
+| GET | `/assets/{id}/download` | 与产物下载相同策略（S3 307 签名 / 本地受控流） |
+| GET | `/tags` | `[{name, count}]`，按使用次数倒序 |
+
+`Asset` 响应结构：
+
+```json
+{
+  "id": "…",
+  "title": "sample.pdf",
+  "kind": "file",
+  "source_type": "archive",
+  "filename": "sample.pdf",
+  "mime": "application/pdf",
+  "size": 33398,
+  "sha256": "…",
+  "description": "来自任务 … 的产物 …",
+  "source_job_id": "…",
+  "source_artifact_id": "…",
+  "tags": ["转PDF"],
+  "download_url": "/api/v1/assets/{id}/download",
+  "preview_url": "/api/v1/assets/{id}/preview",
+  "created_at": "2026-01-01T00:00:00+00:00",
+  "updated_at": "2026-01-01T00:00:00+00:00"
+}
+```
+
+- 上传去重：内容按 sha256 内容寻址；相同内容 + 相同标题的重复上传返回已有条目，`deduplicated=true`，不新增 blob。
+- 同内容不同标题允许建多个条目，但底层 blob 只有一份。
+- 搜索 `q` 匹配标题、文件名、描述与标签；`tag` 精确匹配标签名。
+- 预览上限由 `NOBADY_MAX_PREVIEW_BYTES`（默认 20MiB）控制。
+
+### 2.8 任务产物归档（P1 新增）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/jobs/{id}/artifacts` | 产物列表（独立于任务详情，便于前端复用） |
+| POST | `/jobs/{id}/archive` | `{"artifact_ids": ["…"], "title": "…", "tags": ["…"]}`，省略 `artifact_ids` 表示全部产物 |
+
+```json
+{ "assets": [Asset], "created": 1, "deduplicated": 0 }
+```
+
+- 仅 `succeeded` 任务可归档，否则 `409 job_not_archivable`。
+- 归档只新增 `lib_assets` 条目并引用同一 `blobs`（不复制文件）。
+- 以 `source_artifact_id` 幂等：同一产物重复归档返回已有条目（`deduplicated` 计数）。
+- 跨任务的 `artifact_id` 返回 `404 artifact_not_found`；批量归档时不允许自定义 `title`。
+
 ## 3. manifest 契约（tool.yaml，schema_version = 1）
 
 | 字段 | 必填 | 说明 |
@@ -160,12 +217,13 @@ data: {"status":"succeeded"}
 
 P4 预留（字段可写但未实现）：多输入 `type: artifact`、`report-structured` 输出、`egress-allowlist` 网络、长任务独立队列。
 
-## 4. P1 计划新增（本契约向前兼容）
+## 4. P1 已落地（向前兼容）
 
-- `POST /assets`（上传/收藏）、`GET /assets`、`GET /assets/{id}`、`GET /assets/{id}/preview`
+- `POST /assets`（上传）、`GET /assets`、`GET /assets/{id}`、`GET /assets/{id}/preview`、`GET /assets/{id}/download`
+- `PUT /assets/{id}/tags`（整体替换）、`GET /tags`
 - `GET /jobs/{id}/artifacts`（独立列表，便于资料库引用）
-- `POST /jobs/{id}/archive`（产物一键归档到资料库，返回 asset_id）
-- 幂等：创建类接口支持 `Idempotency-Key` 头
-- 外部对接：`Authorization: Bearer <api_token>` + 作用域（P4）
+- `POST /jobs/{id}/archive`（产物一键归档到资料库，返回 assets 列表）
+- 幂等：归档按 `source_artifact_id` 幂等；上传按 `(sha256, title)` 去重
+- 仍未实现（按原计划推迟）：`Idempotency-Key` 头、`Authorization: Bearer <api_token>` + 作用域（P4）、URL 收藏与抓取、集合接口
 
 破坏性变更必须新增 `/api/v2`，不得就地修改 P0 已冻结的响应结构。
