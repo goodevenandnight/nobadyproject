@@ -100,6 +100,7 @@ cd ../backend && python3 -m http.server 8081 --directory var/blog-site
 | 前端 lint/typecheck/test/build | 通过（14 个单测，20 条路由） |
 | 无头 Chrome 端到端 | **18/18 通过**，控制台错误 0（`dist/p2-ui-verification.log`，截图 `dist/p2-ui/`） |
 | 备份 + 恢复演练 | `integrity_check=ok`，blob sha256 一致（P2 数据） |
+| 验收缺陷 D-01 | 已修复：P2 时间戳改为应用层微秒写入（sqlite `CURRENT_TIMESTAMP` 仅秒级）+ 分页测试改全量断言；`test_search_and_pagination` 连续 10 次通过 |
 
 ## 6. 回滚
 
@@ -119,6 +120,7 @@ cd ../backend && python3 -m http.server 8081 --directory var/blog-site
 6. 工作中心前端第三个 Tab 为「工作日志」（契约没有全局引用列表端点），引用在项目详情「资料」Tab 内分组展示。
 7. 博客公开站的标签页文件名使用原始标签（拒绝 `/`、`\`、`..`、控制字符）；非法标签仍显示为纯文本标签但不生成页面。
 8. 公开站无评论、搜索、分页（首页仅最近 20 篇，另有归档页）；RSS 仅在配置 `NOBADY_BLOG_BASE_URL` 时输出绝对链接。
+9. P1 表（`blobs`/`lib_assets`/`jobs` 等）仍使用数据库 `CURRENT_TIMESTAMP`（秒级）；P2 表已改为应用层微秒时间戳，后续如需统一可单独迁移。
 
 ## 8. 首次部署检查清单
 
