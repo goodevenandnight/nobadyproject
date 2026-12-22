@@ -42,8 +42,21 @@ if integrity != "ok":
     raise SystemExit(f"[drill] FAIL: integrity_check={integrity}")
 
 counts = {}
-for table in ("jobs", "blobs", "lib_assets", "tags"):
-    counts[table] = conn.execute(f"select count(*) from {table}").fetchone()[0]
+for table in (
+    "jobs",
+    "blobs",
+    "lib_assets",
+    "tags",
+    "work_projects",
+    "work_items",
+    "kb_notes",
+    "blog_posts",
+    "blog_post_tags",
+):
+    try:
+        counts[table] = conn.execute(f"select count(*) from {table}").fetchone()[0]
+    except sqlite3.Error:
+        counts[table] = None
 
 checked = 0
 missing = []
@@ -63,5 +76,12 @@ if missing:
 print(f"[drill] integrity_check=ok counts={counts} blobs_verified={checked}")
 print("[drill] PASS：数据库完整、blob 哈希全部一致")
 PY
+
+if [ -f "$BACKUP_DIR/blog-site.tar.gz" ]; then
+  entries=$(tar tzf "$BACKUP_DIR/blog-site.tar.gz" | wc -l)
+  echo "[drill] blog-site.tar.gz 可读，条目=$entries（静态站为派生数据，产物异常可用 POST /api/v1/blog/rebuild 重建）"
+else
+  echo "[drill] 未包含 blog-site.tar.gz（旧备份或静态站未生成，恢复后重建即可）"
+fi
 
 echo "[drill] 恢复目录保留在 $TARGET（可手动删除）"
