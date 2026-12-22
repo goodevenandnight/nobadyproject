@@ -1,0 +1,212 @@
+[
+  {
+    "id": "R0",
+    "area": "鉴权",
+    "desc": "登录成功",
+    "ok": true,
+    "detail": "200"
+  },
+  {
+    "id": "D02-1",
+    "area": "分页",
+    "desc": "准备资料库数据：新增 0 条，total=25（需 >20）",
+    "ok": true,
+    "detail": "before=25 created=0"
+  },
+  {
+    "id": "D02-2",
+    "area": "分页",
+    "desc": "资料库第 1 页返回 20 条",
+    "ok": true,
+    "detail": "len=20 total=25"
+  },
+  {
+    "id": "D02-3",
+    "area": "分页",
+    "desc": "资料库第 2 页（offset=20）非空且可达",
+    "ok": true,
+    "detail": "len=5 total=25"
+  },
+  {
+    "id": "D02-4",
+    "area": "分页",
+    "desc": "两页无重叠且 total 一致",
+    "ok": true,
+    "detail": "overlap=0"
+  },
+  {
+    "id": "D02-5",
+    "area": "分页",
+    "desc": "逐页遍历可覆盖全部 total 条（无遗漏）",
+    "ok": true,
+    "detail": "collected=25 total=25"
+  },
+  {
+    "id": "D02-6",
+    "area": "分页",
+    "desc": "最后一页数量 = total - last_offset",
+    "ok": true,
+    "detail": "offset=20 len=5 expect=5"
+  },
+  {
+    "id": "D02-7",
+    "area": "分页",
+    "desc": "超出范围的 offset 返回空列表（不报错）",
+    "ok": true,
+    "detail": "items=0"
+  },
+  {
+    "id": "D02-8",
+    "area": "分页",
+    "desc": "准备任务数据：新增 7 个，total=21（需 >20）",
+    "ok": true,
+    "detail": "before=14"
+  },
+  {
+    "id": "D02-9",
+    "area": "分页",
+    "desc": "任务列表第 1/2 页各 20 条且无重叠",
+    "ok": true,
+    "detail": "p1=20 p2=1 overlap=0"
+  },
+  {
+    "id": "D02-10",
+    "area": "分页",
+    "desc": "任务逐页遍历覆盖全部 total",
+    "ok": true,
+    "detail": "collected=21 total=21"
+  },
+  {
+    "id": "S3-6a",
+    "area": "413",
+    "desc": "资料库上传 101MB（>全局 100MB 上限）→ 413 payload_too_large",
+    "ok": true,
+    "detail": "413 payload_too_large 文件超过上传上限（104857600 字节）"
+  },
+  {
+    "id": "S3-6b",
+    "area": "413",
+    "desc": "任务上传超工具上限（>50MB）→ 413 payload_too_large",
+    "ok": true,
+    "detail": "413 payload_too_large 文件超过该工具上限（52428800 字节）"
+  },
+  {
+    "id": "S3-6c",
+    "area": "413",
+    "desc": "资料预览超 20MiB → 413 payload_too_large",
+    "ok": true,
+    "detail": "413 payload_too_large 文件过大，无法在线预览，请直接下载"
+  },
+  {
+    "id": "S3-7a",
+    "area": "accept",
+    "desc": "convert-document 上传 image/png → 400 invalid_params（后端强制 accept）",
+    "ok": true,
+    "detail": "400 invalid_params 文件类型不在工具允许范围内: image/png"
+  },
+  {
+    "id": "S3-7b",
+    "area": "accept",
+    "desc": "400 错误体 details 含 accept 列表",
+    "ok": true,
+    "detail": "{\"accept\": [\"application/pdf\", \"application/msword\", \"application/vnd.openxmlformats-officedocument.wordprocessingml.document\", \"application/rtf\", \"application/epub+zip\", \"application/vnd.oasis.opendocument.text\", \"appli"
+  },
+  {
+    "id": "S3-7c",
+    "area": "accept",
+    "desc": "带 charset 的 text/plain 仍被接受（前缀匹配/去参数）",
+    "ok": true,
+    "detail": "202 {\"job_id\":\"208361a3-7ab5-4f36-bde9-06e9b6343ab2\",\"status\":\"queued\"}"
+  },
+  {
+    "id": "S3-7d",
+    "area": "accept",
+    "desc": "hash 工具 accept=*/* ，image/png 被接受",
+    "ok": true,
+    "detail": "202 {\"job_id\":\"c94ff1f3-6e7f-456c-92df-acba00507082\",\"status\":\"queued\"}"
+  },
+  {
+    "id": "S3-7e",
+    "area": "accept",
+    "desc": "hash 任务正常完成",
+    "ok": true,
+    "detail": "succeeded"
+  },
+  {
+    "id": "S3-6d",
+    "area": "413",
+    "desc": "空文件上传仍返回 400 invalid_params（未被 413 覆盖）",
+    "ok": true,
+    "detail": "400 invalid_params 不能上传空文件"
+  },
+  {
+    "id": "S3-3",
+    "area": "标签",
+    "desc": "标签计数归零后不再出现在 GET /tags",
+    "ok": true,
+    "detail": "add=True removed=True tags=['Dup', '前端验收', '回归验证', '文档', '测试', '转PDF', '验收 样例']"
+  },
+  {
+    "id": "C1",
+    "area": "闭环",
+    "desc": "上传 docx 提交转换 → 202",
+    "ok": true,
+    "detail": "202"
+  },
+  {
+    "id": "C2",
+    "area": "闭环",
+    "desc": "转换成功并产出 PDF",
+    "ok": true,
+    "detail": "succeeded ['sample.pdf'] 2.9s"
+  },
+  {
+    "id": "C3",
+    "area": "闭环",
+    "desc": "产物下载 %PDF 且 sha256 一致",
+    "ok": true,
+    "detail": "200 size=26385"
+  },
+  {
+    "id": "C4",
+    "area": "闭环",
+    "desc": "归档 created=1 且 sha256 一致",
+    "ok": true,
+    "detail": "200 created=1 dedup=0"
+  },
+  {
+    "id": "C5",
+    "area": "闭环",
+    "desc": "重复归档幂等 deduplicated=1",
+    "ok": true,
+    "detail": "created=0 dedup=1"
+  },
+  {
+    "id": "C6",
+    "area": "闭环",
+    "desc": "检索 q / tag 命中归档条目",
+    "ok": true,
+    "detail": "q=7 tag=2"
+  },
+  {
+    "id": "C7",
+    "area": "闭环",
+    "desc": "预览 200 inline + %PDF",
+    "ok": true,
+    "detail": "200 inline; filename*=UTF-8''sample.pdf"
+  },
+  {
+    "id": "S3-5a",
+    "area": "归档状态",
+    "desc": "GET /assets?source_job_id 可回查到该任务的归档条目",
+    "ok": true,
+    "detail": "total=1"
+  },
+  {
+    "id": "S3-5b",
+    "area": "归档状态",
+    "desc": "不存在的 source_job_id 返回空列表",
+    "ok": true,
+    "detail": "total=0"
+  }
+]
