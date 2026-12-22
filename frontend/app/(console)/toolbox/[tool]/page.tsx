@@ -59,6 +59,16 @@ function SchemaField({ name, schema }: { name: string; schema: JsonSchemaPropert
   );
 }
 
+function buildDefaults(tool: Tool): Record<string, unknown> {
+  const defaults: Record<string, unknown> = {};
+  for (const [name, schema] of Object.entries(tool.params.properties ?? {})) {
+    if (schema.default !== undefined) {
+      defaults[name] = schema.default;
+    }
+  }
+  return defaults;
+}
+
 export default function ToolRunPage() {
   const params = useParams<{ tool: string }>();
   const router = useRouter();
@@ -206,7 +216,7 @@ export default function ToolRunPage() {
             </Dragger>
           </div>
 
-          <Form form={form} layout="vertical">
+          <Form form={form} layout="vertical" initialValues={buildDefaults(tool)}>
             {Object.entries(tool.params.properties ?? {}).map(([name, schema]) => (
               <SchemaField key={name} name={name} schema={schema} />
             ))}

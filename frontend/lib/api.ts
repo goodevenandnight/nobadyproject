@@ -48,14 +48,31 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
 
   const text = await response.text();
-  const body: unknown = text ? JSON.parse(text) : null;
+  let body: unknown = null;
+  if (text) {
+    try {
+      body = JSON.parse(text);
+    } catch {
+      // 后端不可用时，反向代理可能返回 HTML/纯文本；不要把它当 JSON 解析错误抛给用户
+      throw new ApiError(
+        response.status,
+        "invalid_response",
+        response.status >= 500
+          ? "服务暂不可用，请稍后重试"
+          : `服务返回了非预期响应（HTTP ${response.status}）`,
+      );
+    }
+  }
 
   if (!response.ok) {
     const error = (body as ErrorBody | null)?.error;
     throw new ApiError(
       response.status,
       error?.code ?? "http_error",
-      error?.message ?? `请求失败（HTTP ${response.status}）`,
+      error?.message ??
+        (response.status >= 500
+          ? "服务暂不可用，请稍后重试"
+          : `请求失败（HTTP ${response.status}）`),
       error?.details ?? null,
     );
   }
@@ -92,8 +109,8 @@ export const api = {
     return request<Tool[]>("/tools");
   },
 
-  listJobs(status?: string, limit = 20): Promise<JobList> {
-    const query = new URLSearchParams({ limit: String(limit) });
+  listJobs(status?: string, limit = 20, offset = 0): Promise<JobList> {
+    const query = new URLSearchParams({ limit: String(limit), offset: String(offset) });
     if (status) {
       query.set("status", status);
     }
@@ -156,6 +173,9 @@ export const api = {
     }
     if (query.sourceType) {
       params.set("source_type", query.sourceType);
+    }
+    if (query.sourceJobId) {
+      params.set("source_job_id", query.sourceJobId);
     }
     params.set("limit", String(query.limit ?? 50));
     params.set("offset", String(query.offset ?? 0));

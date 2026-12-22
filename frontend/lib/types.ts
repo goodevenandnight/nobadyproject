@@ -141,6 +141,7 @@ export interface AssetQuery {
   tag?: string;
   kind?: string;
   sourceType?: string;
+  sourceJobId?: string;
   limit?: number;
   offset?: number;
 }

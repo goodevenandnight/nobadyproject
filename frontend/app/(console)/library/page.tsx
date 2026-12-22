@@ -51,8 +51,11 @@ export default function LibraryPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const [fileList, setFileList] = useState<UploadFile[]>([]);
   const [submitting, setSubmitting] = useState(false);
+  const [page, setPage] = useState(1);
+  const pageSize = 20;
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -62,7 +65,8 @@ export default function LibraryPage() {
           q: query || undefined,
           tag: tag || undefined,
           sourceType: sourceType || undefined,
-          limit: 50,
+          limit: pageSize,
+          offset: (page - 1) * pageSize,
         }),
         api.listTags(),
       ]);
@@ -75,7 +79,7 @@ export default function LibraryPage() {
     } finally {
       setLoading(false);
     }
-  }, [query, tag, sourceType]);
+  }, [query, tag, sourceType, page]);
 
   useEffect(() => {
     void load();
@@ -84,12 +88,17 @@ export default function LibraryPage() {
   const submitUpload = async () => {
     const file = fileList[0]?.originFileObj as File | undefined;
     if (!file) {
-      setError("请选择要上传的文件");
+      setUploadError("请选择要上传的文件");
+      return;
+    }
+    if (file.size === 0) {
+      setUploadError("不能上传空文件");
       return;
     }
     try {
       const values = await form.validateFields();
       setSubmitting(true);
+      setUploadError(null);
       setError(null);
       const created = await api.uploadAsset(file, {
         title: values.title,
@@ -104,12 +113,13 @@ export default function LibraryPage() {
           ? `内容已存在，复用资料条目：${created.asset.title}`
           : `已上传：${created.asset.title}`,
       );
+      setPage(1);
       await load();
     } catch (err) {
       if (err instanceof Error && err.name === "ValidationError") {
         return;
       }
-      setError(describeError(err));
+      setUploadError(describeError(err));
     } finally {
       setSubmitting(false);
     }
@@ -127,7 +137,14 @@ export default function LibraryPage() {
           </Typography.Text>
         </Space>
         <Space>
-          <Button icon={<UploadOutlined />} type="primary" onClick={() => setUploadOpen(true)}>
+          <Button
+            icon={<UploadOutlined />}
+            type="primary"
+            onClick={() => {
+              setUploadError(null);
+              setUploadOpen(true);
+            }}
+          >
             上传资料
           </Button>
           <Button icon={<ReloadOutlined />} onClick={() => void load()} loading={loading}>
@@ -150,7 +167,10 @@ export default function LibraryPage() {
             allowClear
             enterButton
             style={{ width: 320 }}
-            onSearch={(value) => setQuery(value.trim())}
+            onSearch={(value) => {
+              setQuery(value.trim());
+              setPage(1);
+            }}
           />
           <Select
             value={tag}
@@ -158,13 +178,19 @@ export default function LibraryPage() {
               { value: "", label: "全部标签" },
               ...tags.map((item) => ({ value: item.name, label: `${item.name} (${item.count})` })),
             ]}
-            onChange={(value) => setTag(value)}
+            onChange={(value) => {
+              setTag(value);
+              setPage(1);
+            }}
             style={{ width: 180 }}
           />
           <Select
             value={sourceType}
             options={SOURCE_OPTIONS}
-            onChange={(value) => setSourceType(value)}
+            onChange={(value) => {
+              setSourceType(value);
+              setPage(1);
+            }}
             style={{ width: 150 }}
           />
           {query || tag || sourceType ? (
@@ -173,6 +199,7 @@ export default function LibraryPage() {
                 setQuery("");
                 setTag("");
                 setSourceType("");
+                setPage(1);
               }}
             >
               清空筛选
@@ -187,7 +214,14 @@ export default function LibraryPage() {
           rowKey="id"
           loading={loading}
           dataSource={assets}
-          pagination={false}
+          pagination={{
+            current: page,
+            pageSize,
+            total,
+            showSizeChanger: false,
+            showTotal: (count) => `共 ${count} 条`,
+            onChange: (nextPage) => setPage(nextPage),
+          }}
           locale={{ emptyText: <Empty description="还没有资料，先上传一个文件" /> }}
           columns={[
             {
@@ -260,18 +294,33 @@ export default function LibraryPage() {
       <Modal
         title="上传资料"
         open={uploadOpen}
-        onCancel={() => setUploadOpen(false)}
+        onCancel={() => {
+          setUploadOpen(false);
+          setUploadError(null);
+        }}
         onOk={() => void submitUpload()}
         okText="上传"
         confirmLoading={submitting}
         destroyOnHidden
       >
         <Space direction="vertical" size={16} style={{ width: "100%" }}>
+          {uploadError ? (
+            <Alert
+              type="error"
+              showIcon
+              message={uploadError}
+              closable
+              onClose={() => setUploadError(null)}
+            />
+          ) : null}
           <Dragger
             maxCount={1}
             fileList={fileList}
             beforeUpload={() => false}
-            onChange={({ fileList: next }) => setFileList(next.slice(-1))}
+            onChange={({ fileList: next }) => {
+              setFileList(next.slice(-1));
+              setUploadError(null);
+            }}
           >
             <p className="ant-upload-drag-icon">
               <InboxOutlined />

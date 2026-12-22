@@ -16,7 +16,7 @@ import {
 } from "antd";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { StatusTag } from "@/components/StatusTag";
 import { api, describeError } from "@/lib/api";
@@ -34,11 +34,29 @@ export default function JobDetailPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [sseWarning, setSseWarning] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const archivedRef = useRef<Record<string, string>>({});
+  const [archivedAssets, setArchivedAssets] = useState<Record<string, string>>({});
+
+  const loadArchived = useCallback(async () => {
+    const mapping: Record<string, string> = {};
+    let offset = 0;
+    for (;;) {
+      const data = await api.listAssets({ sourceJobId: jobId, limit: 100, offset });
+      for (const asset of data.items) {
+        if (asset.source_artifact_id) {
+          mapping[asset.source_artifact_id] = asset.id;
+        }
+      }
+      offset += data.items.length;
+      if (data.items.length === 0 || offset >= data.total) {
+        break;
+      }
+    }
+    setArchivedAssets(mapping);
+  }, [jobId]);
 
   const refresh = useCallback(async () => {
     try {
-      const current = await api.getJob(jobId);
+      const [current] = await Promise.all([api.getJob(jobId), loadArchived()]);
       setDetail(current);
       setError(null);
       return current;
@@ -46,7 +64,7 @@ export default function JobDetailPage() {
       setError(describeError(err));
       return null;
     }
-  }, [jobId]);
+  }, [jobId, loadArchived]);
 
   useEffect(() => {
     let alive = true;
@@ -54,7 +72,11 @@ export default function JobDetailPage() {
 
     const start = async () => {
       try {
-        const [current, history] = await Promise.all([api.getJob(jobId), api.jobEvents(jobId)]);
+        const [current, history] = await Promise.all([
+          api.getJob(jobId),
+          api.jobEvents(jobId),
+          loadArchived(),
+        ]);
         if (!alive) {
           return;
         }
@@ -92,7 +114,7 @@ export default function JobDetailPage() {
       alive = false;
       source?.close();
     };
-  }, [jobId, refresh]);
+  }, [jobId, refresh, loadArchived]);
 
   const cancel = async () => {
     setBusy(true);
@@ -113,7 +135,6 @@ export default function JobDetailPage() {
     try {
       const result = await api.archiveJob(jobId, [artifact.id]);
       const asset = result.assets[0];
-      archivedRef.current = { ...archivedRef.current, [artifact.id]: asset.id };
       setNotice(
         result.deduplicated > 0
           ? `该产物已归档过，资料条目：${asset.title}`
@@ -152,7 +173,7 @@ export default function JobDetailPage() {
   }
 
   const terminal = TERMINAL.has(detail.status);
-  const archivedMap = archivedRef.current;
+  const archivedMap = archivedAssets;
 
   return (
     <Space direction="vertical" size={16} style={{ width: "100%" }}>

@@ -26,11 +26,13 @@ export default function JobsPage() {
   const [status, setStatus] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const pageSize = 20;
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await api.listJobs(status || undefined, 50);
+      const data = await api.listJobs(status || undefined, pageSize, (page - 1) * pageSize);
       setJobs(data.items);
       setTotal(data.total);
       setError(null);
@@ -39,7 +41,7 @@ export default function JobsPage() {
     } finally {
       setLoading(false);
     }
-  }, [status]);
+  }, [status, page]);
 
   useEffect(() => {
     void load();
@@ -64,7 +66,10 @@ export default function JobsPage() {
           <Select
             value={status}
             options={STATUS_OPTIONS}
-            onChange={(value) => setStatus(value)}
+            onChange={(value) => {
+              setStatus(value);
+              setPage(1);
+            }}
             style={{ width: 140 }}
           />
           <Button icon={<ReloadOutlined />} onClick={() => void load()} loading={loading}>
@@ -85,7 +90,14 @@ export default function JobsPage() {
           size="small"
           rowKey="id"
           dataSource={jobs}
-          pagination={false}
+          pagination={{
+            current: page,
+            pageSize,
+            total,
+            showSizeChanger: false,
+            showTotal: (count) => `共 ${count} 条`,
+            onChange: (nextPage) => setPage(nextPage),
+          }}
           locale={{ emptyText: <Empty description="暂无任务" /> }}
           columns={[
             {
