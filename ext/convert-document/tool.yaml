@@ -1,0 +1,59 @@
+schema_version: 1
+min_platform_version: "0.1"
+name: convert-document
+title: 文档转换
+description: Pandoc + LibreOffice headless，支持 md/docx/html/txt/epub 与 PDF 互转；PDF 输出经 LibreOffice 渲染，镜像内置中文字体。
+category: toolbox
+image: nobady/runner-convert:0.1
+network: none
+resources:
+  cpu: 1.0
+  memory: 1Gi
+  timeout: 180
+  pids: 128
+inputs:
+  - name: src
+    type: file
+    accept:
+      - application/pdf
+      - application/msword
+      - application/vnd.openxmlformats-officedocument.wordprocessingml.document
+      - application/rtf
+      - application/epub+zip
+      - application/vnd.oasis.opendocument.text
+      - text/markdown
+      - text/html
+      - text/plain
+    max_size: 52428800
+params:
+  type: object
+  properties:
+    target:
+      type: string
+      title: 目标格式
+      description: PDF 由 LibreOffice 渲染；md/html/txt/epub/docx 由 Pandoc 转换
+      enum:
+        - pdf
+        - docx
+        - md
+        - html
+        - txt
+        - epub
+      default: pdf
+  additionalProperties: false
+outputs:
+  - name: result
+    type: artifact
+    kind: file
+entrypoint:
+  - /work/in/src
+  - /work/out
+  - "{{params.target}}"
+dev:
+  entrypoint:
+    - python3
+    - "{{runners_dir}}/convert/convert.py"
+    - "{{input_path}}"
+    - "{{out_dir}}"
+    - "{{params.target}}"
+  note: 仅在 NOBADY_EXECUTOR=local 时使用，依赖宿主机 pandoc 与 libreoffice，无容器隔离

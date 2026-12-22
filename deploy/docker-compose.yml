@@ -18,6 +18,7 @@ x-backend-env: &backend-env
   NOBADY_ADMIN_USERNAME: ${NOBADY_ADMIN_USERNAME:-admin}
   NOBADY_ADMIN_PASSWORD: ${NOBADY_ADMIN_PASSWORD:?请在 deploy/.env 设置 NOBADY_ADMIN_PASSWORD}
   NOBADY_COOKIE_SECURE: ${NOBADY_COOKIE_SECURE:-false}
+  NOBADY_MAX_PREVIEW_BYTES: ${NOBADY_MAX_PREVIEW_BYTES:-20971520}
   NOBADY_EXECUTOR: docker
   NOBADY_JOB_ROOT: /var/lib/nobady/jobs
   NOBADY_TOOLS_DIR: /ext
@@ -141,7 +142,7 @@ services:
       backend:
         condition: service_healthy
 
-  # 可选：构建示例工具镜像（docker compose --profile runners build runner-hash）
+  # 可选：构建示例工具镜像（docker compose --profile runners build runner-hash runner-convert）
   runner-hash:
     image: nobady/runner-hash:0.1
     build:
@@ -149,6 +150,14 @@ services:
     profiles: ["runners"]
     restart: "no"
     entrypoint: ["python3", "-c", "print('runner-hash 镜像已构建')"]
+
+  runner-convert:
+    image: nobady/runner-convert:0.1
+    build:
+      context: ../runners/convert
+    profiles: ["runners"]
+    restart: "no"
+    entrypoint: ["python3", "-c", "print('runner-convert 镜像已构建')"]
 
   # 可选：公网/内网域名访问时启用（docker compose --profile proxy up -d）
   caddy:
