@@ -6,6 +6,7 @@ import {
   Button,
   Card,
   Descriptions,
+  List,
   Select,
   Space,
   Spin,
@@ -18,7 +19,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { api, describeError } from "@/lib/api";
 import { formatBytes, formatDateTime } from "@/lib/format";
-import type { AssetDetail, TagCount } from "@/lib/types";
+import type { AssetDetail, AssetReferences, TagCount } from "@/lib/types";
 
 function isTextLike(mime: string): boolean {
   return mime.startsWith("text/") || mime === "application/json" || mime.endsWith("+json");
@@ -28,6 +29,7 @@ export default function LibraryDetailPage() {
   const params = useParams<{ id: string }>();
   const assetId = params.id;
   const [asset, setAsset] = useState<AssetDetail | null>(null);
+  const [references, setReferences] = useState<AssetReferences | null>(null);
   const [tags, setTags] = useState<TagCount[]>([]);
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [textPreview, setTextPreview] = useState<string | null>(null);
@@ -37,10 +39,15 @@ export default function LibraryDetailPage() {
 
   const load = useCallback(async () => {
     try {
-      const [detail, tagList] = await Promise.all([api.getAsset(assetId), api.listTags()]);
+      const [detail, tagList, refs] = await Promise.all([
+        api.getAsset(assetId),
+        api.listTags(),
+        api.assetReferences(assetId),
+      ]);
       setAsset(detail);
       setSelectedTags(detail.tags);
       setTags(tagList);
+      setReferences(refs);
       setError(null);
     } catch (err) {
       setError(describeError(err));
@@ -182,6 +189,53 @@ export default function LibraryDetailPage() {
             </Button>
           </Space>
         </Space>
+      </Card>
+
+      <Card title="被引用" size="small">
+        {references && references.notes.length === 0 && references.work_links.length === 0 ? (
+          <Typography.Text type="secondary">还没有笔记或工作项引用该资料</Typography.Text>
+        ) : (
+          <Space direction="vertical" size={12} style={{ width: "100%" }}>
+            {references && references.notes.length > 0 ? (
+              <Space direction="vertical" size={4} style={{ width: "100%" }}>
+                <Typography.Text strong>知识库笔记</Typography.Text>
+                <List
+                  size="small"
+                  dataSource={references.notes}
+                  renderItem={(item) => (
+                    <List.Item>
+                      <Link href={`/knowledge/${item.id}`}>{item.title}</Link>
+                    </List.Item>
+                  )}
+                />
+              </Space>
+            ) : null}
+            {references && references.work_links.length > 0 ? (
+              <Space direction="vertical" size={4} style={{ width: "100%" }}>
+                <Typography.Text strong>工作中心引用</Typography.Text>
+                <List
+                  size="small"
+                  dataSource={references.work_links}
+                  renderItem={(item) => (
+                    <List.Item>
+                      <Space size={8}>
+                        {item.project_id ? (
+                          <Link href={`/work/projects/${item.project_id}`}>
+                            {item.project_name ?? "项目"}
+                          </Link>
+                        ) : (
+                          <Typography.Text>项目</Typography.Text>
+                        )}
+                        {item.item_title ? <Tag color="blue">{item.item_title}</Tag> : <Tag>项目级</Tag>}
+                        <Typography.Text type="secondary">{item.note || ""}</Typography.Text>
+                      </Space>
+                    </List.Item>
+                  )}
+                />
+              </Space>
+            ) : null}
+          </Space>
+        )}
       </Card>
 
       <Card title="预览">

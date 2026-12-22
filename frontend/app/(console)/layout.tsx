@@ -23,12 +23,12 @@ const { Header, Sider, Content } = Layout;
 
 const NAV_ITEMS = [
   { key: "/toolbox", icon: <AppstoreOutlined />, label: "工具箱" },
-  { key: "/jobs", icon: <HistoryOutlined />, label: "任务" },
+  { key: "/jobs", icon: <HistoryOutlined />, label: "执行任务" },
   { key: "/work", icon: <ProjectOutlined />, label: "工作中心" },
   { key: "/library", icon: <FolderOpenOutlined />, label: "资料库" },
   { key: "/knowledge", icon: <BookOutlined />, label: "知识库" },
   { key: "/extensions", icon: <ApiOutlined />, label: "扩展中心" },
-  { key: "/blog", icon: <LinkOutlined />, label: "博客入口" },
+  { key: "/blog", icon: <LinkOutlined />, label: "博客" },
 ];
 
 export default function ConsoleLayout({ children }: { children: React.ReactNode }) {
@@ -103,7 +103,7 @@ export default function ConsoleLayout({ children }: { children: React.ReactNode 
             <span className="dot" />
             <Typography.Text strong>nobady</Typography.Text>
             <Tag color="blue" style={{ marginLeft: "auto" }}>
-              P1
+              P2
             </Tag>
           </div>
         </Link>

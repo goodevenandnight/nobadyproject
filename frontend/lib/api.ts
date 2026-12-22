@@ -5,15 +5,36 @@ import type {
   AssetDetail,
   AssetList,
   AssetQuery,
+  AssetReferences,
+  BlogPostDetail,
+  BlogPostList,
+  BlogPreview,
+  BlogPublishResult,
+  BlogRebuildResult,
+  BlogStatus,
   HealthStatus,
   Job,
   JobArtifact,
   JobDetail,
   JobEvent,
   JobList,
+  KbAssetRef,
+  KbNote,
+  KbNoteList,
+  KbPreview,
+  KbPublishResult,
   TagCount,
   Tool,
   User,
+  WorkItemDetail,
+  WorkItemList,
+  WorkLink,
+  WorkLinkList,
+  WorkLog,
+  WorkLogList,
+  WorkProject,
+  WorkProjectList,
+  WorkSummary,
 } from "./types";
 
 const API_BASE = "/api/v1";
@@ -88,6 +109,20 @@ function jsonInit(method: string, payload: unknown): RequestInit {
   };
 }
 
+type QueryValue = string | number | boolean | undefined | null;
+
+function qs(params: Record<string, QueryValue> = {}): string {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined || value === null || value === "") {
+      continue;
+    }
+    search.set(key, String(value));
+  }
+  const encoded = search.toString();
+  return encoded ? `?${encoded}` : "";
+}
+
 export const api = {
   health(): Promise<HealthStatus> {
     return request<HealthStatus>("/health/ready");
@@ -110,11 +145,7 @@ export const api = {
   },
 
   listJobs(status?: string, limit = 20, offset = 0): Promise<JobList> {
-    const query = new URLSearchParams({ limit: String(limit), offset: String(offset) });
-    if (status) {
-      query.set("status", status);
-    }
-    return request<JobList>(`/jobs?${query.toString()}`);
+    return request<JobList>(`/jobs${qs({ status, limit, offset })}`);
   },
 
   getJob(jobId: string): Promise<JobDetail> {
@@ -145,11 +176,7 @@ export const api = {
     return request<JobArtifact[]>(`/jobs/${jobId}/artifacts`);
   },
 
-  archiveJob(
-    jobId: string,
-    artifactIds?: string[],
-    tags?: string[],
-  ): Promise<ArchiveResult> {
+  archiveJob(jobId: string, artifactIds?: string[], tags?: string[]): Promise<ArchiveResult> {
     const payload: Record<string, unknown> = {};
     if (artifactIds?.length) {
       payload.artifact_ids = artifactIds;
@@ -161,25 +188,16 @@ export const api = {
   },
 
   listAssets(query: AssetQuery = {}): Promise<AssetList> {
-    const params = new URLSearchParams();
-    if (query.q) {
-      params.set("q", query.q);
-    }
-    if (query.tag) {
-      params.set("tag", query.tag);
-    }
-    if (query.kind) {
-      params.set("kind", query.kind);
-    }
-    if (query.sourceType) {
-      params.set("source_type", query.sourceType);
-    }
-    if (query.sourceJobId) {
-      params.set("source_job_id", query.sourceJobId);
-    }
-    params.set("limit", String(query.limit ?? 50));
-    params.set("offset", String(query.offset ?? 0));
-    return request<AssetList>(`/assets?${params.toString()}`);
+    const params = qs({
+      q: query.q,
+      tag: query.tag,
+      kind: query.kind,
+      source_type: query.sourceType,
+      source_job_id: query.sourceJobId,
+      limit: query.limit ?? 50,
+      offset: query.offset ?? 0,
+    });
+    return request<AssetList>(`/assets${params}`);
   },
 
   getAsset(assetId: string): Promise<AssetDetail> {
@@ -208,8 +226,256 @@ export const api = {
     return request<Asset>(`/assets/${assetId}/tags`, jsonInit("PUT", { tags }));
   },
 
-  listTags(): Promise<TagCount[]> {
-    return request<TagCount[]>("/tags");
+  assetReferences(assetId: string): Promise<AssetReferences> {
+    return request<AssetReferences>(`/assets/${assetId}/references`);
+  },
+
+  listTags(scope: "asset" | "note" | "blog" | "all" = "asset"): Promise<TagCount[]> {
+    return request<TagCount[]>(`/tags${qs({ scope })}`);
+  },
+
+  // -------------------------------------------------------------------------
+  // P2 工作中心
+  // -------------------------------------------------------------------------
+  workSummary(): Promise<WorkSummary> {
+    return request<WorkSummary>("/work/summary");
+  },
+
+  listWorkProjects(params: {
+    status?: string;
+    q?: string;
+    limit?: number;
+    offset?: number;
+  } = {}): Promise<WorkProjectList> {
+    return request<WorkProjectList>(`/work/projects${qs(params)}`);
+  },
+
+  createWorkProject(payload: Record<string, unknown>): Promise<WorkProject> {
+    return request<WorkProject>("/work/projects", jsonInit("POST", payload));
+  },
+
+  getWorkProject(projectId: string): Promise<WorkProject> {
+    return request<WorkProject>(`/work/projects/${projectId}`);
+  },
+
+  updateWorkProject(projectId: string, payload: Record<string, unknown>): Promise<WorkProject> {
+    return request<WorkProject>(`/work/projects/${projectId}`, jsonInit("PATCH", payload));
+  },
+
+  deleteWorkProject(projectId: string, force = false): Promise<void> {
+    return request<void>(`/work/projects/${projectId}${qs({ force })}`, { method: "DELETE" });
+  },
+
+  listProjectItems(
+    projectId: string,
+    params: { status?: string; limit?: number; offset?: number } = {},
+  ): Promise<WorkItemList> {
+    return request<WorkItemList>(`/work/projects/${projectId}/items${qs(params)}`);
+  },
+
+  createWorkItem(projectId: string, payload: Record<string, unknown>): Promise<WorkItemDetail> {
+    return request<WorkItemDetail>(
+      `/work/projects/${projectId}/items`,
+      jsonInit("POST", payload),
+    );
+  },
+
+  listWorkItems(
+    params: {
+      project_id?: string;
+      status?: string;
+      due_before?: string;
+      overdue?: boolean;
+      q?: string;
+      limit?: number;
+      offset?: number;
+    } = {},
+  ): Promise<WorkItemList> {
+    return request<WorkItemList>(`/work/items${qs(params)}`);
+  },
+
+  getWorkItem(itemId: string): Promise<WorkItemDetail> {
+    return request<WorkItemDetail>(`/work/items/${itemId}`);
+  },
+
+  updateWorkItem(itemId: string, payload: Record<string, unknown>): Promise<WorkItemDetail> {
+    return request<WorkItemDetail>(`/work/items/${itemId}`, jsonInit("PATCH", payload));
+  },
+
+  deleteWorkItem(itemId: string): Promise<void> {
+    return request<void>(`/work/items/${itemId}`, { method: "DELETE" });
+  },
+
+  listItemLinks(
+    itemId: string,
+    params: { target_type?: string; limit?: number; offset?: number } = {},
+  ): Promise<WorkLinkList> {
+    return request<WorkLinkList>(`/work/items/${itemId}/links${qs(params)}`);
+  },
+
+  createItemLink(itemId: string, payload: Record<string, unknown>): Promise<WorkLink> {
+    return request<WorkLink>(`/work/items/${itemId}/links`, jsonInit("POST", payload));
+  },
+
+  listProjectLinks(
+    projectId: string,
+    params: {
+      target_type?: string;
+      include_item_links?: boolean;
+      limit?: number;
+      offset?: number;
+    } = {},
+  ): Promise<WorkLinkList> {
+    return request<WorkLinkList>(`/work/projects/${projectId}/links${qs(params)}`);
+  },
+
+  createProjectLink(projectId: string, payload: Record<string, unknown>): Promise<WorkLink> {
+    return request<WorkLink>(`/work/projects/${projectId}/links`, jsonInit("POST", payload));
+  },
+
+  deleteWorkLink(linkId: string): Promise<void> {
+    return request<void>(`/work/links/${linkId}`, { method: "DELETE" });
+  },
+
+  listWorkLogs(
+    params: {
+      project_id?: string;
+      item_id?: string;
+      from?: string;
+      to?: string;
+      limit?: number;
+      offset?: number;
+    } = {},
+  ): Promise<WorkLogList> {
+    return request<WorkLogList>(`/work/logs${qs(params)}`);
+  },
+
+  createWorkLog(payload: Record<string, unknown>): Promise<WorkLog> {
+    return request<WorkLog>("/work/logs", jsonInit("POST", payload));
+  },
+
+  updateWorkLog(logId: string, payload: Record<string, unknown>): Promise<WorkLog> {
+    return request<WorkLog>(`/work/logs/${logId}`, jsonInit("PATCH", payload));
+  },
+
+  deleteWorkLog(logId: string): Promise<void> {
+    return request<void>(`/work/logs/${logId}`, { method: "DELETE" });
+  },
+
+  // -------------------------------------------------------------------------
+  // P2 知识库
+  // -------------------------------------------------------------------------
+  listKbNotes(
+    params: {
+      q?: string;
+      tag?: string;
+      folder?: string;
+      limit?: number;
+      offset?: number;
+    } = {},
+  ): Promise<KbNoteList> {
+    return request<KbNoteList>(`/kb/notes${qs(params)}`);
+  },
+
+  createKbNote(payload: Record<string, unknown>): Promise<KbNote> {
+    return request<KbNote>("/kb/notes", jsonInit("POST", payload));
+  },
+
+  getKbNote(noteId: string): Promise<KbNote> {
+    return request<KbNote>(`/kb/notes/${noteId}`);
+  },
+
+  updateKbNote(noteId: string, payload: Record<string, unknown>): Promise<KbNote> {
+    return request<KbNote>(`/kb/notes/${noteId}`, jsonInit("PATCH", payload));
+  },
+
+  deleteKbNote(noteId: string): Promise<void> {
+    return request<void>(`/kb/notes/${noteId}`, { method: "DELETE" });
+  },
+
+  previewKbNote(bodyMd: string): Promise<KbPreview> {
+    return request<KbPreview>("/kb/preview", jsonInit("POST", { body_md: bodyMd }));
+  },
+
+  publishNoteToBlog(
+    noteId: string,
+    payload: { slug?: string; title?: string; summary?: string } = {},
+  ): Promise<KbPublishResult> {
+    return request<KbPublishResult>(
+      `/kb/notes/${noteId}/publish-to-blog`,
+      jsonInit("POST", payload),
+    );
+  },
+
+  listNoteAssets(
+    noteId: string,
+    params: { limit?: number; offset?: number } = {},
+  ): Promise<{ items: KbAssetRef[]; total: number }> {
+    return request<{ items: KbAssetRef[]; total: number }>(
+      `/kb/notes/${noteId}/assets${qs(params)}`,
+    );
+  },
+
+  addNoteAsset(noteId: string, assetId: string): Promise<KbAssetRef> {
+    return request<KbAssetRef>(
+      `/kb/notes/${noteId}/assets`,
+      jsonInit("POST", { asset_id: assetId }),
+    );
+  },
+
+  removeNoteAsset(noteId: string, assetId: string): Promise<void> {
+    return request<void>(`/kb/notes/${noteId}/assets/${assetId}`, { method: "DELETE" });
+  },
+
+  // -------------------------------------------------------------------------
+  // P2 博客
+  // -------------------------------------------------------------------------
+  blogStatus(): Promise<BlogStatus> {
+    return request<BlogStatus>("/blog/status");
+  },
+
+  listBlogPosts(
+    params: {
+      status?: string;
+      q?: string;
+      tag?: string;
+      limit?: number;
+      offset?: number;
+    } = {},
+  ): Promise<BlogPostList> {
+    return request<BlogPostList>(`/blog/posts${qs(params)}`);
+  },
+
+  createBlogPost(payload: Record<string, unknown>): Promise<BlogPostDetail> {
+    return request<BlogPostDetail>("/blog/posts", jsonInit("POST", payload));
+  },
+
+  getBlogPost(postId: string): Promise<BlogPostDetail> {
+    return request<BlogPostDetail>(`/blog/posts/${postId}`);
+  },
+
+  updateBlogPost(postId: string, payload: Record<string, unknown>): Promise<BlogPostDetail> {
+    return request<BlogPostDetail>(`/blog/posts/${postId}`, jsonInit("PATCH", payload));
+  },
+
+  deleteBlogPost(postId: string): Promise<void> {
+    return request<void>(`/blog/posts/${postId}`, { method: "DELETE" });
+  },
+
+  previewBlogPost(postId: string): Promise<BlogPreview> {
+    return request<BlogPreview>(`/blog/posts/${postId}/preview`);
+  },
+
+  publishBlogPost(postId: string): Promise<BlogPublishResult> {
+    return request<BlogPublishResult>(`/blog/posts/${postId}/publish`, { method: "POST" });
+  },
+
+  unpublishBlogPost(postId: string): Promise<BlogRebuildResult> {
+    return request<BlogRebuildResult>(`/blog/posts/${postId}/unpublish`, { method: "POST" });
+  },
+
+  rebuildBlog(): Promise<BlogRebuildResult> {
+    return request<BlogRebuildResult>("/blog/rebuild", { method: "POST" });
   },
 };
 
