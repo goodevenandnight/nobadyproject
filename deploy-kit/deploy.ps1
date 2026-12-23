@@ -15,7 +15,7 @@
 [CmdletBinding()]
 param(
     [string]$TargetHost = "10.0.2.199",
-    [string]$TargetUser = "ubuntu",
+    [string]$TargetUser = "rakan",
     [int]$Port = 22,
     [string]$IdentityFile = ""
 )

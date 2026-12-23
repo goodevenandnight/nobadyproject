@@ -3,7 +3,8 @@
 #
 # 用法：
 #   ./deploy.sh
-#   TARGET_USER=ubuntu ./deploy.sh
+#   TARGET_USER=rakan ./deploy.sh          # 默认值，可省略
+#   TARGET_USER=youruser ./deploy.sh       # 其他账号手动覆盖
 #   TARGET_USER=admin SSH_KEY=~/.ssh/id_ed25519 ./deploy.sh
 #
 # 说明：
@@ -13,7 +14,7 @@ set -euo pipefail
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 TARGET_HOST=${TARGET_HOST:-10.0.2.199}
-TARGET_USER=${TARGET_USER:-ubuntu}
+TARGET_USER=${TARGET_USER:-rakan}
 TARGET_PORT=${TARGET_PORT:-22}
 SSH_KEY=${SSH_KEY:-}
 REMOTE_SCRIPT=/tmp/nobady-remote-deploy.sh

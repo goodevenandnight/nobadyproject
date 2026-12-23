@@ -23,7 +23,7 @@
 - Linux / macOS / WSL：`bash`、`ssh`、`scp`。
 - Windows 10/11：启用「设置 → 应用 → 可选功能 → OpenSSH 客户端」，确认 `ssh.exe`、`scp.exe` 可用。
 - 能通过网络访问 `10.0.2.199:22`（公司内网 / VPN）。
-- 一个在目标机上有 `sudo` 权限的账号。默认脚本使用 `ubuntu`，如不同请通过参数指定。
+- 一个在目标机上有 `sudo` 权限的账号。默认脚本使用 `rakan`，如不同请通过参数指定。
 
 ### 2.2 目标机
 
@@ -50,10 +50,10 @@ unzip nobady-deploy-kit.zip
 cd nobady-deploy-kit
 chmod +x deploy.sh remote-deploy.sh
 
-# 默认目标：ubuntu@10.0.2.199:22
+# 默认目标：rakan@10.0.2.199:22
 ./deploy.sh
 
-# 如果登录用户不是 ubuntu
+# 如果登录用户不是 rakan
 TARGET_USER=youruser ./deploy.sh
 
 # 使用密钥登录（可选）
@@ -65,7 +65,7 @@ TARGET_USER=youruser SSH_KEY=~/.ssh/id_ed25519 ./deploy.sh
 | 变量 | 默认值 | 说明 |
 |---|---|---|
 | `TARGET_HOST` | `10.0.2.199` | 目标机 IP / 主机名 |
-| `TARGET_USER` | `ubuntu` | SSH 用户，需有 sudo 权限 |
+| `TARGET_USER` | `rakan` | SSH 用户，需有 sudo 权限 |
 | `TARGET_PORT` | `22` | SSH 端口 |
 | `SSH_KEY` | 空 | 私钥路径；为空时由 ssh 提示输入密码 |
 
@@ -74,7 +74,7 @@ TARGET_USER=youruser SSH_KEY=~/.ssh/id_ed25519 ./deploy.sh
 在解压目录打开 PowerShell：
 
 ```powershell
-# 默认目标：ubuntu@10.0.2.199:22
+# 默认目标：rakan@10.0.2.199:22
 powershell -ExecutionPolicy Bypass -File .\deploy.ps1
 
 # 指定用户 / 密钥 / 端口
