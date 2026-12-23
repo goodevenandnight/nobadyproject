@@ -1,0 +1,720 @@
+[
+  {
+    "name": "01-initramfs-gzip",
+    "pass": true,
+    "failures": [],
+    "exit_code": 0,
+    "status": "succeeded",
+    "format": "gzip",
+    "stats": {
+      "nodes": 9,
+      "files": 4,
+      "directories": 4,
+      "partitions": 0,
+      "extracted_bytes": 1070,
+      "packaged_files": 4,
+      "packaged_bytes": 1070,
+      "warnings": 0,
+      "omitted": 0
+    }
+  },
+  {
+    "name": "01b-initramfs-repeat",
+    "pass": true,
+    "failures": [],
+    "exit_code": 0,
+    "status": "succeeded",
+    "format": "gzip",
+    "stats": {
+      "nodes": 9,
+      "files": 4,
+      "directories": 4,
+      "partitions": 0,
+      "extracted_bytes": 1070,
+      "packaged_files": 4,
+      "packaged_bytes": 1070,
+      "warnings": 0,
+      "omitted": 0
+    },
+    "zip_sha256": "3e7cffeae881cdab13405e04ec88061527a5c7eb0c7fcca95217aa30475974fb"
+  },
+  {
+    "name": "02-nested-tar-gz",
+    "pass": false,
+    "failures": [
+      "父节点缺失 firmware.tar.d/pkg/inner.tar.d/inner"
+    ],
+    "exit_code": 0,
+    "status": "succeeded",
+    "format": "gzip",
+    "stats": {
+      "nodes": 10,
+      "files": 6,
+      "directories": 3,
+      "partitions": 0,
+      "extracted_bytes": 20643,
+      "packaged_files": 6,
+      "packaged_bytes": 20643,
+      "warnings": 0,
+      "omitted": 0
+    }
+  },
+  {
+    "name": "03-zip-traversal",
+    "pass": false,
+    "failures": [
+      "父节点缺失 evil.zip.d/dir",
+      "父节点缺失 evil.zip.d/safe"
+    ],
+    "exit_code": 0,
+    "status": "partial",
+    "format": "zip",
+    "stats": {
+      "nodes": 4,
+      "files": 2,
+      "directories": 1,
+      "partitions": 0,
+      "extracted_bytes": 13,
+      "packaged_files": 2,
+      "packaged_bytes": 13,
+      "warnings": 3,
+      "omitted": 0
+    }
+  },
+  {
+    "name": "04-zip-symlink",
+    "pass": true,
+    "failures": [],
+    "exit_code": 0,
+    "status": "partial",
+    "format": "zip",
+    "stats": {
+      "nodes": 3,
+      "files": 1,
+      "directories": 1,
+      "partitions": 0,
+      "extracted_bytes": 4,
+      "packaged_files": 1,
+      "packaged_bytes": 4,
+      "warnings": 1,
+      "omitted": 0
+    }
+  },
+  {
+    "name": "05-tar-special",
+    "pass": true,
+    "failures": [],
+    "exit_code": 0,
+    "status": "partial",
+    "format": "tar",
+    "stats": {
+      "nodes": 3,
+      "files": 1,
+      "directories": 1,
+      "partitions": 0,
+      "extracted_bytes": 2,
+      "packaged_files": 1,
+      "packaged_bytes": 2,
+      "warnings": 4,
+      "omitted": 0
+    }
+  },
+  {
+    "name": "06-zip-bomb",
+    "pass": true,
+    "failures": [],
+    "exit_code": 0,
+    "status": "partial",
+    "format": "zip",
+    "stats": {
+      "nodes": 2,
+      "files": 0,
+      "directories": 1,
+      "partitions": 0,
+      "extracted_bytes": 0,
+      "packaged_files": 0,
+      "packaged_bytes": 0,
+      "warnings": 1,
+      "omitted": 0
+    }
+  },
+  {
+    "name": "07-max-files",
+    "pass": true,
+    "failures": [],
+    "exit_code": 0,
+    "status": "partial",
+    "format": "zip",
+    "stats": {
+      "nodes": 5,
+      "files": 3,
+      "directories": 1,
+      "partitions": 0,
+      "extracted_bytes": 3,
+      "packaged_files": 3,
+      "packaged_bytes": 3,
+      "warnings": 1,
+      "omitted": 0
+    }
+  },
+  {
+    "name": "08-package-budget",
+    "pass": true,
+    "failures": [],
+    "exit_code": 0,
+    "status": "partial",
+    "format": "zip",
+    "stats": {
+      "nodes": 4,
+      "files": 2,
+      "directories": 1,
+      "partitions": 0,
+      "extracted_bytes": 1572864,
+      "packaged_files": 1,
+      "packaged_bytes": 1048576,
+      "warnings": 1,
+      "omitted": 1
+    }
+  },
+  {
+    "name": "09-depth-limit",
+    "pass": true,
+    "failures": [],
+    "exit_code": 0,
+    "status": "partial",
+    "format": "gzip",
+    "stats": {
+      "nodes": 3,
+      "files": 2,
+      "directories": 0,
+      "partitions": 0,
+      "extracted_bytes": 87,
+      "packaged_files": 2,
+      "packaged_bytes": 87,
+      "warnings": 1,
+      "omitted": 0
+    }
+  },
+  {
+    "name": "10-stream-gzip",
+    "pass": true,
+    "failures": [],
+    "exit_code": 0,
+    "status": "succeeded",
+    "format": "gzip",
+    "stats": {
+      "nodes": 2,
+      "files": 1,
+      "directories": 0,
+      "partitions": 0,
+      "extracted_bytes": 13,
+      "packaged_files": 1,
+      "packaged_bytes": 13,
+      "warnings": 0,
+      "omitted": 0
+    }
+  },
+  {
+    "name": "10-stream-bzip2",
+    "pass": true,
+    "failures": [],
+    "exit_code": 0,
+    "status": "succeeded",
+    "format": "bzip2",
+    "stats": {
+      "nodes": 2,
+      "files": 1,
+      "directories": 0,
+      "partitions": 0,
+      "extracted_bytes": 14,
+      "packaged_files": 1,
+      "packaged_bytes": 14,
+      "warnings": 0,
+      "omitted": 0
+    }
+  },
+  {
+    "name": "10-stream-xz",
+    "pass": true,
+    "failures": [],
+    "exit_code": 0,
+    "status": "succeeded",
+    "format": "xz",
+    "stats": {
+      "nodes": 2,
+      "files": 1,
+      "directories": 0,
+      "partitions": 0,
+      "extracted_bytes": 11,
+      "packaged_files": 1,
+      "packaged_bytes": 11,
+      "warnings": 0,
+      "omitted": 0
+    }
+  },
+  {
+    "name": "10-stream-lzma",
+    "pass": true,
+    "failures": [],
+    "exit_code": 0,
+    "status": "succeeded",
+    "format": "lzma",
+    "stats": {
+      "nodes": 2,
+      "files": 1,
+      "directories": 0,
+      "partitions": 0,
+      "extracted_bytes": 13,
+      "packaged_files": 1,
+      "packaged_bytes": 13,
+      "warnings": 0,
+      "omitted": 0
+    }
+  },
+  {
+    "name": "11-cpio",
+    "pass": false,
+    "failures": [
+      "父节点缺失 root.cpio.d/etc"
+    ],
+    "exit_code": 0,
+    "status": "succeeded",
+    "format": "cpio-newc",
+    "stats": {
+      "nodes": 3,
+      "files": 1,
+      "directories": 1,
+      "partitions": 0,
+      "extracted_bytes": 30,
+      "packaged_files": 1,
+      "packaged_bytes": 30,
+      "warnings": 0,
+      "omitted": 0
+    }
+  },
+  {
+    "name": "12-mbr",
+    "pass": true,
+    "failures": [],
+    "exit_code": 0,
+    "status": "succeeded",
+    "format": "mbr",
+    "stats": {
+      "nodes": 6,
+      "files": 2,
+      "directories": 2,
+      "partitions": 1,
+      "extracted_bytes": 379,
+      "packaged_files": 2,
+      "packaged_bytes": 379,
+      "warnings": 0,
+      "omitted": 0
+    }
+  },
+  {
+    "name": "13-mbr-include",
+    "pass": false,
+    "failures": [
+      "stats.partitions 与 kind=partition 节点数不一致"
+    ],
+    "exit_code": 0,
+    "status": "succeeded",
+    "format": "mbr",
+    "stats": {
+      "nodes": 6,
+      "files": 3,
+      "directories": 2,
+      "partitions": 1,
+      "extracted_bytes": 8059,
+      "packaged_files": 3,
+      "packaged_bytes": 8059,
+      "warnings": 0,
+      "omitted": 0
+    }
+  },
+  {
+    "name": "14-gpt",
+    "pass": true,
+    "failures": [],
+    "exit_code": 0,
+    "status": "partial",
+    "format": "gpt",
+    "stats": {
+      "nodes": 2,
+      "files": 0,
+      "directories": 0,
+      "partitions": 1,
+      "extracted_bytes": 0,
+      "packaged_files": 0,
+      "packaged_bytes": 0,
+      "warnings": 1,
+      "omitted": 0
+    }
+  },
+  {
+    "name": "15-no-backend-squashfs",
+    "pass": true,
+    "failures": [],
+    "exit_code": 0,
+    "status": "partial",
+    "format": "squashfs",
+    "stats": {
+      "nodes": 1,
+      "files": 0,
+      "directories": 0,
+      "partitions": 0,
+      "extracted_bytes": 0,
+      "packaged_files": 0,
+      "packaged_bytes": 0,
+      "warnings": 1,
+      "omitted": 0
+    }
+  },
+  {
+    "name": "15-no-backend-ext",
+    "pass": true,
+    "failures": [],
+    "exit_code": 0,
+    "status": "partial",
+    "format": "ext",
+    "stats": {
+      "nodes": 1,
+      "files": 0,
+      "directories": 0,
+      "partitions": 0,
+      "extracted_bytes": 0,
+      "packaged_files": 0,
+      "packaged_bytes": 0,
+      "warnings": 1,
+      "omitted": 0
+    }
+  },
+  {
+    "name": "15-no-backend-cramfs",
+    "pass": true,
+    "failures": [],
+    "exit_code": 0,
+    "status": "partial",
+    "format": "cramfs",
+    "stats": {
+      "nodes": 1,
+      "files": 0,
+      "directories": 0,
+      "partitions": 0,
+      "extracted_bytes": 0,
+      "packaged_files": 0,
+      "packaged_bytes": 0,
+      "warnings": 1,
+      "omitted": 0
+    }
+  },
+  {
+    "name": "15-no-backend-jffs2",
+    "pass": true,
+    "failures": [],
+    "exit_code": 0,
+    "status": "partial",
+    "format": "jffs2",
+    "stats": {
+      "nodes": 1,
+      "files": 0,
+      "directories": 0,
+      "partitions": 0,
+      "extracted_bytes": 0,
+      "packaged_files": 0,
+      "packaged_bytes": 0,
+      "warnings": 1,
+      "omitted": 0
+    }
+  },
+  {
+    "name": "15-no-backend-ubi",
+    "pass": true,
+    "failures": [],
+    "exit_code": 0,
+    "status": "partial",
+    "format": "ubi",
+    "stats": {
+      "nodes": 1,
+      "files": 0,
+      "directories": 0,
+      "partitions": 0,
+      "extracted_bytes": 0,
+      "packaged_files": 0,
+      "packaged_bytes": 0,
+      "warnings": 1,
+      "omitted": 0
+    }
+  },
+  {
+    "name": "15-no-backend-ubifs",
+    "pass": true,
+    "failures": [],
+    "exit_code": 0,
+    "status": "partial",
+    "format": "ubifs",
+    "stats": {
+      "nodes": 1,
+      "files": 0,
+      "directories": 0,
+      "partitions": 0,
+      "extracted_bytes": 0,
+      "packaged_files": 0,
+      "packaged_bytes": 0,
+      "warnings": 1,
+      "omitted": 0
+    }
+  },
+  {
+    "name": "15-no-backend-dtb",
+    "pass": false,
+    "failures": [
+      "status=succeeded 期望 partial"
+    ],
+    "exit_code": 0,
+    "status": "succeeded",
+    "format": "dtb",
+    "stats": {
+      "nodes": 1,
+      "files": 0,
+      "directories": 0,
+      "partitions": 0,
+      "extracted_bytes": 0,
+      "packaged_files": 0,
+      "packaged_bytes": 0,
+      "warnings": 0,
+      "omitted": 0
+    }
+  },
+  {
+    "name": "15-no-backend-7z",
+    "pass": true,
+    "failures": [],
+    "exit_code": 0,
+    "status": "partial",
+    "format": "7z",
+    "stats": {
+      "nodes": 1,
+      "files": 0,
+      "directories": 0,
+      "partitions": 0,
+      "extracted_bytes": 0,
+      "packaged_files": 0,
+      "packaged_bytes": 0,
+      "warnings": 1,
+      "omitted": 0
+    }
+  },
+  {
+    "name": "16-unknown",
+    "pass": true,
+    "failures": [],
+    "exit_code": 0,
+    "status": "partial",
+    "format": "raw",
+    "stats": {
+      "nodes": 1,
+      "files": 0,
+      "directories": 0,
+      "partitions": 0,
+      "extracted_bytes": 0,
+      "packaged_files": 0,
+      "packaged_bytes": 0,
+      "warnings": 1,
+      "omitted": 0
+    }
+  },
+  {
+    "name": "17-broken-gzip",
+    "pass": true,
+    "failures": [],
+    "exit_code": 3,
+    "status": null,
+    "format": null,
+    "stats": null
+  },
+  {
+    "name": "17-broken-zip",
+    "pass": true,
+    "failures": [],
+    "exit_code": 3,
+    "status": null,
+    "format": null,
+    "stats": null
+  },
+  {
+    "name": "17-broken-cpio",
+    "pass": true,
+    "failures": [],
+    "exit_code": 3,
+    "status": null,
+    "format": null,
+    "stats": null
+  },
+  {
+    "name": "17-broken-tar",
+    "pass": true,
+    "failures": [],
+    "exit_code": 3,
+    "status": null,
+    "format": null,
+    "stats": null
+  },
+  {
+    "name": "17-empty",
+    "pass": true,
+    "failures": [],
+    "exit_code": 3,
+    "status": null,
+    "format": null,
+    "stats": null
+  },
+  {
+    "name": "17-huge",
+    "pass": true,
+    "failures": [],
+    "exit_code": 3,
+    "status": null,
+    "format": null,
+    "stats": null
+  },
+  {
+    "name": "18-unicode-name",
+    "pass": true,
+    "failures": [],
+    "exit_code": 0,
+    "status": "succeeded",
+    "format": "tar",
+    "stats": {
+      "nodes": 4,
+      "files": 1,
+      "directories": 2,
+      "partitions": 0,
+      "extracted_bytes": 13,
+      "packaged_files": 1,
+      "packaged_bytes": 13,
+      "warnings": 0,
+      "omitted": 0
+    }
+  },
+  {
+    "name": "19-zstd-real",
+    "pass": true,
+    "failures": [],
+    "exit_code": 0,
+    "status": "succeeded",
+    "format": "zstd",
+    "stats": {
+      "nodes": 3,
+      "files": 2,
+      "directories": 0,
+      "partitions": 0,
+      "extracted_bytes": 46,
+      "packaged_files": 2,
+      "packaged_bytes": 46,
+      "warnings": 0,
+      "omitted": 0
+    }
+  },
+  {
+    "name": "20-stub-external",
+    "pass": false,
+    "failures": [
+      "status=succeeded，期望 partial（外部输出含符号链接被跳过）",
+      "外部后端符号链接未产生警告"
+    ],
+    "exit_code": 0,
+    "status": "succeeded",
+    "format": "squashfs",
+    "stats": {
+      "nodes": 5,
+      "files": 2,
+      "directories": 2,
+      "partitions": 0,
+      "extracted_bytes": 51,
+      "packaged_files": 2,
+      "packaged_bytes": 51,
+      "warnings": 0,
+      "omitted": 0
+    }
+  },
+  {
+    "name": "21-implicit-dirs",
+    "pass": false,
+    "failures": [
+      "父节点缺失 implicit.zip.d/a/b"
+    ],
+    "exit_code": 0,
+    "status": "succeeded",
+    "format": "zip",
+    "stats": {
+      "nodes": 3,
+      "files": 1,
+      "directories": 1,
+      "partitions": 0,
+      "extracted_bytes": 5,
+      "packaged_files": 1,
+      "packaged_bytes": 5,
+      "warnings": 0,
+      "omitted": 0
+    }
+  },
+  {
+    "name": "22-duplicate-member",
+    "pass": false,
+    "failures": [
+      "重复成员导致任务失败（exit=3）: 错误: 归档内路径重复，已跳过: dup.zip.d/dup.txt"
+    ],
+    "exit_code": 3,
+    "status": null,
+    "format": null,
+    "stats": null
+  },
+  {
+    "name": "23-encrypted-zip",
+    "pass": true,
+    "failures": [],
+    "exit_code": 3,
+    "status": null,
+    "format": null,
+    "stats": null
+  },
+  {
+    "name": "24-cpio-odc",
+    "pass": true,
+    "failures": [],
+    "exit_code": 0,
+    "status": "partial",
+    "format": "cpio-odc",
+    "stats": {
+      "nodes": 1,
+      "files": 0,
+      "directories": 0,
+      "partitions": 0,
+      "extracted_bytes": 0,
+      "packaged_files": 0,
+      "packaged_bytes": 0,
+      "warnings": 1,
+      "omitted": 0
+    }
+  },
+  {
+    "name": "25-lz4-no-backend",
+    "pass": true,
+    "failures": [],
+    "exit_code": 0,
+    "status": "partial",
+    "format": "lz4",
+    "stats": {
+      "nodes": 1,
+      "files": 0,
+      "directories": 0,
+      "partitions": 0,
+      "extracted_bytes": 0,
+      "packaged_files": 0,
+      "packaged_bytes": 0,
+      "warnings": 1,
+      "omitted": 0
+    }
+  }
+]

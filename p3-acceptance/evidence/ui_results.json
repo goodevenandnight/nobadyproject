@@ -1,0 +1,87 @@
+{
+  "steps": [
+    {
+      "name": "UI-01 登录页加载",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "UI-02 登录并跳转工具箱",
+      "pass": true,
+      "detail": "/toolbox"
+    },
+    {
+      "name": "UI-03 运行页加载 manifest 参数",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "UI-04 选择上传文件",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "UI-05 提交后跳转任务详情",
+      "pass": true,
+      "detail": "http://127.0.0.1:3000/jobs/53a141b3-d845-4c0f-8870-53c82bdc8d54"
+    },
+    {
+      "name": "UI-06 任务成功并出现报告卡片",
+      "pass": true,
+      "detail": "nobady | P2 | 工具箱 | 执行任务 | 工作中心 | 资料库 | 知识库 | 扩展中心 | 博客 | 执行任务 | admin | 退出 | 任务列表 | 任务 53a141b3 | 成功 | 刷新 | 取消任务 | 任务信息 | 工具 | firmware-extract | \t | 模块 | tool |  |  | 创建 | 2026/12/23 10:16:25 | \t | 结束 | 2026/12/23 10"
+    },
+    {
+      "name": "UI-07 报告卡片 5 个页签",
+      "pass": true,
+      "detail": "['概览', '文件树（9）', '分区（0）', '警告（0）', '原始报告']"
+    },
+    {
+      "name": "UI-08 概览页签内容",
+      "pass": true,
+      "detail": "提取文件 | 4 | 解压总量 | 1.0 KB | 分区 | 0 | 警告 | 0 | 状态\tsucceeded耗时 54 ms | 输入\tinitramfs.cpio.gz · 196 B\t识别\tgzip · gzip 压缩流 | sha256\tf525b8ecfbb450b"
+    },
+    {
+      "name": "UI-09 文件树展开后可见 rootfs/etc/passwd",
+      "pass": true,
+      "detail": "initramfs.cpio.d | directory | rootfs | directory | bin | directory | busybox | elf · 64 B | etc | directory | empty | empty | passwd | raw · 30 B | initramfs.cpio | 容器 | cpio-newc · 976 B | initramfs.cpio.gz | 容器 | gzip · 196 B"
+    },
+    {
+      "name": "UI-10 分区页签空态",
+      "pass": true,
+      "detail": "未识别到分区表"
+    },
+    {
+      "name": "UI-11 警告页签空态",
+      "pass": true,
+      "detail": "没有警告"
+    },
+    {
+      "name": "UI-12 原始报告页签",
+      "pass": true,
+      "detail": "{ |   \"schema_version\": 1, |   \"tool\": \"firmware-extract\", |   \"runner_version\": \"0.3.0\", |   \"status\": \"succeeded\", |   \"input\": "
+    },
+    {
+      "name": "UI-13 点击 extracted.zip 可下载且可解压",
+      "pass": true,
+      "detail": "/tmp/p3accept/downloads/extracted.zip"
+    },
+    {
+      "name": "UI-14 截图已保存",
+      "pass": true,
+      "detail": "/tmp/p3accept/ui-report.png"
+    },
+    {
+      "name": "UI-15 浏览器控制台无错误",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "UI-16 无失败请求/异常 HTTP",
+      "pass": true,
+      "detail": "http=[] failed=[]"
+    }
+  ],
+  "console_errors": [],
+  "http_errors": [],
+  "failed_requests": []
+}

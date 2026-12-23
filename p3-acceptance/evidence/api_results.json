@@ -1,0 +1,107 @@
+[
+  {
+    "name": "API-01 工具注册与 manifest 契约",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "API-02 任务成功终态",
+    "pass": true,
+    "detail": "succeeded"
+  },
+  {
+    "name": "API-03 固定 3 个产物",
+    "pass": true,
+    "detail": "['extracted.zip', 'report.json', 'summary.txt']"
+  },
+  {
+    "name": "API-04 三个产物下载 sha256/大小一致且可重复",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "API-05 report/summary/zip 内容与上传一致",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "API-06 事件历史含开始/日志/完成",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "API-07 SSE 历史回放并正常 done",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "API-08 路径穿越被阻断且任务保留 partial",
+    "pass": true,
+    "detail": "partial ['evil.zip.d/dir/win.txt', 'evil.zip.d/safe/ok.txt']"
+  },
+  {
+    "name": "API-09 解压炸弹触发预算且不判失败",
+    "pass": true,
+    "detail": "partial"
+  },
+  {
+    "name": "API-10 损坏根归档 failed 且错误可读、无产物",
+    "pass": true,
+    "detail": "错误: 解压失败（broken.gz）: Error -3 while decompressing data: invalid stored block lengths\n"
+  },
+  {
+    "name": "API-11 未知格式 succeeded + partial/unknown_format",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "API-12 depth=0 返回 400 invalid_params",
+    "pass": true,
+    "detail": "HTTP 400 {'error': {'code': 'invalid_params', 'message': '参数不满足工具 schema', 'details': '0 is less than the minimum of 1'}}"
+  },
+  {
+    "name": "API-13 未知参数返回 400",
+    "pass": true,
+    "detail": "HTTP 400"
+  },
+  {
+    "name": "API-14 未登录访问工具列表 401",
+    "pass": true,
+    "detail": "HTTP 401"
+  },
+  {
+    "name": "API-15 GPT 分区字段与 include_partitions 打包",
+    "pass": true,
+    "detail": "[{'index': 1, 'scheme': 'gpt', 'offset': 20480, 'size': 4096, 'type': 'Linux filesystem', 'type_code': '0fc63daf-8483-4772-8e79-3d69d8477de4', 'name': 'rootfs', 'bootable': False, 'detected_format': 'squashfs'}] zip=['disk.img.part1']"
+  },
+  {
+    "name": "API-16 include_partitions=true 时分区节点 kind=partition",
+    "pass": false,
+    "detail": "tree kinds=['file']"
+  },
+  {
+    "name": "API-17 成功任务产物可归档",
+    "pass": true,
+    "detail": "HTTP 200 {'assets': [{'id': 'b7da357a-d326-4452-aeb7-61db5dfe612a', 'title': 'report.json', 'kind': 'file', 'source_type': 'archi"
+  },
+  {
+    "name": "API-18 失败任务归档返回明确 4xx",
+    "pass": true,
+    "detail": "HTTP 409 {'error': {'code': 'job_not_archivable', 'message': '任务状态为 failed，只有成功任务可以归档', 'details': {'status': 'failed'}}}"
+  },
+  {
+    "name": "API-19 超出 manifest 上限返回 413",
+    "pass": true,
+    "detail": "HTTP 413 {'error': {'code': 'payload_too_large', 'message': '文件超过该工具上限（104857600 字节）', 'details': {'limit': 104857600}}}"
+  },
+  {
+    "name": "API-20 运行中任务可取消并落到终态",
+    "pass": true,
+    "detail": "cancel HTTP 200, final=canceled"
+  },
+  {
+    "name": "API-21 运行时 OpenAPI 路径与快照一致（无新增/变更接口）",
+    "pass": true,
+    "detail": "runtime=46 snapshot=46 diff=[]"
+  }
+]
