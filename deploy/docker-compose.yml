@@ -201,6 +201,14 @@ services:
     restart: "no"
     entrypoint: ["python3", "-c", "print('runner-convert 镜像已构建')"]
 
+  runner-firmware:
+    image: nobady/runner-firmware:0.1
+    build:
+      context: ../runners/firmware
+    profiles: ["runners"]
+    restart: "no"
+    entrypoint: ["python3", "-c", "print('runner-firmware 镜像已构建')"]
+
   # 可选：公网/内网域名访问时启用（docker compose --profile proxy up -d）
   caddy:
     image: caddy:2-alpine

@@ -1,0 +1,100 @@
+schema_version: 1
+min_platform_version: "0.1"
+name: firmware-extract
+title: 固件提取
+description: 识别固件格式与分区，递归提取 SquashFS/ext/CramFS/JFFS2/UBI 等文件系统及 gzip/xz/bzip2/zstd/lz4/tar/zip/cpio 嵌套归档；输出结构化报告、文件树摘要与可下载的提取包。
+category: toolbox
+image: nobady/runner-firmware:0.1
+network: none
+resources:
+  cpu: 2.0
+  memory: 1Gi
+  timeout: 900
+  pids: 256
+inputs:
+  - name: src
+    type: file
+    accept:
+      - "*/*"
+    max_size: 104857600
+params:
+  type: object
+  properties:
+    depth:
+      type: integer
+      title: 递归深度
+      description: 最多向下解包多少层；达到上限后只识别不再展开
+      minimum: 1
+      maximum: 8
+      default: 4
+    max_files:
+      type: integer
+      title: 文件数上限
+      description: 解包产出的普通文件数量上限，触顶后保留已完成结果并标记 partial
+      minimum: 1
+      maximum: 10000
+      default: 2000
+    max_bytes:
+      type: integer
+      title: 解压总字节上限
+      description: 所有解包文件字节数之和的上限（防解压炸弹），建议不超过 256 MiB
+      minimum: 1048576
+      maximum: 536870912
+      default: 134217728
+    package_bytes:
+      type: integer
+      title: 提取包上限
+      description: extracted.zip 中文件内容的总字节上限，超出部分在报告中列为 omitted
+      minimum: 1048576
+      maximum: 134217728
+      default: 67108864
+    include_partitions:
+      type: boolean
+      title: 打包分区镜像
+      description: 开启后把识别到的分区镜像本身也放入 extracted.zip（体积较大）
+      default: false
+  additionalProperties: false
+outputs:
+  - name: report
+    type: artifact
+    kind: json
+  - name: package
+    type: artifact
+    kind: file
+  - name: summary
+    type: artifact
+    kind: file
+entrypoint:
+  - --input
+  - /work/in/src
+  - --output
+  - /work/out
+  - --depth
+  - "{{params.depth}}"
+  - --max-files
+  - "{{params.max_files}}"
+  - --max-bytes
+  - "{{params.max_bytes}}"
+  - --package-bytes
+  - "{{params.package_bytes}}"
+  - --include-partitions
+  - "{{params.include_partitions}}"
+dev:
+  entrypoint:
+    - python3
+    - "{{runners_dir}}/firmware/extract.py"
+    - --input
+    - "{{input_path}}"
+    - --output
+    - "{{out_dir}}"
+    - --depth
+    - "{{params.depth}}"
+    - --max-files
+    - "{{params.max_files}}"
+    - --max-bytes
+    - "{{params.max_bytes}}"
+    - --package-bytes
+    - "{{params.package_bytes}}"
+    - --include-partitions
+    - "{{params.include_partitions}}"
+  note: 仅在 NOBADY_EXECUTOR=local 时使用，无容器隔离，禁止用于不可信输入

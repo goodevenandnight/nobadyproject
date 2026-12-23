@@ -12,6 +12,7 @@ import type {
   BlogPublishResult,
   BlogRebuildResult,
   BlogStatus,
+  FirmwareReport,
   HealthStatus,
   Job,
   JobArtifact,
@@ -185,6 +186,18 @@ export const api = {
       payload.tags = tags;
     }
     return request<ArchiveResult>(`/jobs/${jobId}/archive`, jsonInit("POST", payload));
+  },
+
+  async artifactJson<T = FirmwareReport>(url: string): Promise<T> {
+    const response = await fetch(url, { credentials: "include", cache: "no-store" });
+    if (!response.ok) {
+      throw new ApiError(
+        response.status,
+        "artifact_fetch_failed",
+        response.status >= 500 ? "产物暂不可用，请稍后重试" : `无法读取产物（HTTP ${response.status}）`,
+      );
+    }
+    return (await response.json()) as T;
   },
 
   listAssets(query: AssetQuery = {}): Promise<AssetList> {

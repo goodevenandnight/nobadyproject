@@ -1,6 +1,8 @@
 # nobadyproject
 
-私用工具与知识平台。当前处于 **P2 测试版本（v0.2.0）**：在 P1「文件转换 → 资料库归档 → 检索」之上，补齐 **工作中心**（项目/任务/交付物引用/工作日志）、**知识库**（Markdown + `[[双链]]` + 反链 + 搜索）与 **博客**（草稿 → 发布 → 独立静态公开站 → 下线）三条闭环，P2 设计与契约见 [P2 设计](docs/p2-design.md)、[接口契约 v1 §5](docs/api-contract-v1.md)。
+私用工具与知识平台。当前 **P2 测试版本（v0.2.0）**：在 P1「文件转换 → 资料库归档 → 检索」之上，补齐 **工作中心**（项目/任务/交付物引用/工作日志）、**知识库**（Markdown + `[[双链]]` + 反链 + 搜索）与 **博客**（草稿 → 发布 → 独立静态公开站 → 下线）三条闭环，P2 设计与契约见 [P2 设计](docs/p2-design.md)、[接口契约 v1 §5](docs/api-contract-v1.md)。
+
+P3 工具箱补强（**固件提取**）在 `feature/p3-toolbox` 分支开发：复用既有 `tool.yaml` + runner 机制，新增格式/分区识别、递归解包、结构化报告与可下载提取包，详见 [P3 设计](docs/p3-design.md)、[接口契约 v1 §6](docs/api-contract-v1.md)。
 
 - 技术栈：Python 3.12 + FastAPI + SQLAlchemy 2 + Alembic｜TypeScript + Next.js（App Router）+ Ant Design｜PostgreSQL 16｜Redis 7｜MinIO（S3 兼容）
 - 部署形态：单台 Linux 主机 + Docker Compose；私用平台默认不直接暴露公网（Tailscale/WireGuard 或 Caddy 反代 + 全站登录）
@@ -20,8 +22,10 @@ backend/            FastAPI 应用 + worker（同镜像、不同入口）
 frontend/           Next.js：登录、工具箱、任务（SSE）、资料库、工作中心、知识库、博客后台
 runners/hash/       示例工具镜像（python:3.12-alpine）
 runners/convert/    文件转换镜像（Pandoc + LibreOffice + 中文字体）
+runners/firmware/   固件提取镜像（内置解包器 + SquashFS/ext/DTB 等原生工具）
 ext/hash/tool.yaml          示例适配器 manifest（L2 契约）
 ext/convert-document/tool.yaml  文档转换 manifest（Pandoc / LibreOffice）
+ext/firmware-extract/tool.yaml  固件提取 manifest（P3）
 deploy/             docker-compose.yml / Caddyfile / .env.example
 docs/               架构、接口契约、开发规范、P1 待办
 ```
@@ -39,8 +43,8 @@ cp .env.example .env
 # 0) job 目录：宿主绝对路径，必须与容器内路径一致（worker 会原样传给 docker run）
 sudo mkdir -p /var/lib/nobady/jobs
 
-# 1) 构建工具镜像（manifest 中 image 为 nobady/runner-hash:0.1 / nobady/runner-convert:0.1）
-docker compose --profile runners build runner-hash runner-convert
+# 1) 构建工具镜像（manifest 中 image 为 nobady/runner-hash:0.1 / nobady/runner-convert:0.1 / nobady/runner-firmware:0.1）
+docker compose --profile runners build runner-hash runner-convert runner-firmware
 
 # 2) 启动全部服务（postgres/redis/minio/backend/worker/frontend）
 docker compose up -d --build
@@ -125,6 +129,7 @@ pnpm lint && pnpm typecheck && pnpm test && pnpm build
 | 任务事件 | P0 | SSE + 历史查询，前端任务详情实时展示 |
 | 事件广播降级 | P0 | Redis 缺失时 SSE 自动降级为轮询 |
 | 文件转换 | **P1** | `convert-document`：Pandoc + LibreOffice，md/docx/html/txt/epub/pdf 互转 |
+| 固件提取 | **P3** | `firmware-extract`：格式/分区识别、递归解包、结构化报告与提取包 |
 | 资料库 | **P1** | 上传、列表、详情、搜索、标签、预览、下载 |
 | 产物归档 | **P1** | `POST /jobs/{id}/archive`，引用同一 blob 不复制文件 |
 | 内容去重 | **P1** | sha256 内容寻址；上传按 `(sha256, title)`、归档按 `source_artifact_id` 幂等 |
@@ -135,7 +140,7 @@ pnpm lint && pnpm typecheck && pnpm test && pnpm build
 | 博客公开站 | **P2** | Jinja2 静态渲染（index/posts/tags/archive/about/feed.xml），Caddy 独立域名只读托管 |
 | 资料反查 | **P2** | `GET /assets/{id}/references`：被哪些笔记与工作项引用 |
 
-尚未实现（按计划后续阶段）：TOTP、API Token、URL 收藏抓取、集合管理、SSE 事件归档、图片/音视频转换、固件提取、SSH、知识库向量检索/RAG、扫描类能力。工作中心/知识库/博客已在 P2 落地；扩展中心仍为占位页。
+尚未实现（按计划后续阶段）：TOTP、API Token、URL 收藏抓取、集合管理、SSE 事件归档、图片/音视频转换、SSH、知识库向量检索/RAG、扫描类能力。工作中心/知识库/博客已在 P2 落地；固件提取已在 P3 分支落地；扩展中心仍为占位页。
 
 ## 实际验证结果（P1）
 
@@ -175,6 +180,25 @@ pnpm lint && pnpm typecheck && pnpm test && pnpm build
 - 前端：`pnpm lint` / `typecheck` / `test`（14 passed）/ `build`（20 条路由）通过；无头 Chrome（真实登录）端到端 **18/18 通过**、控制台错误 **0**，截图在 `dist/p2-ui/`（`dist/p2-ui-verification.log`）
 - 备份演练：对 P2 真实数据（work_projects=1、work_items=3、work_links=2、work_logs=1、kb_notes=3、kb_links=2、blog_posts=2、blobs=1）执行本地备份 + 还原，`integrity_check=ok`、blob sha256 一致；v0.2.0 起备份同时包含 `blog-site.tar.gz`（也可 `POST /api/v1/blog/rebuild` 重建）
 
+## 实际验证结果（P3，2026-12-23）
+
+本沙箱**没有 Docker daemon**，因此 P3 的固件提取用 sqlite + `local` 执行器 + 合成固件样本完成真实验证；`runner-firmware` 镜像只做了 Dockerfile 静态审查，镜像构建与容器实跑需在目标机执行 `docker compose --profile runners build runner-firmware`。
+
+- 后端质量门禁：`ruff check` / `ruff format --check` 通过；`mypy app` 通过（42 个源文件）
+- `uv run pytest -q`：**102 passed**（含 P3 新增 18 个：runner 单测 12 + 任务/契约/安全 6）
+- 前端：`pnpm lint` / `typecheck` / `test`（16 passed，新增固件树辅助 2 个）/ `build`（20 条路由）通过
+- 真实 HTTP 闭环 **32/32 通过**（`dist/p3-http-verification.log`，API + worker + sqlite + local 执行器）：
+  1. 登录 → `GET /tools` 可见 `firmware-extract`（`network=none`、3 个输出、默认 depth=4）
+  2. 上传合成 `initramfs.cpio.gz` → 任务 `succeeded` → 产物固定为 `report.json` / `summary.txt` / `extracted.zip`
+  3. 下载报告：`input.format=gzip`，文件树含 `initramfs.cpio.d/rootfs/etc/passwd`；zip 可解出 passwd；summary 含「固件提取报告」
+  4. SSE 历史含「开始执行工具」「[extract]」「任务完成」
+  5. 路径穿越 zip：任务成功但报告 `partial` + `unsafe_path`，提取包不含 `../../evil.txt`，仅保留安全文件
+  6. 2 MiB zip bomb + 1 MiB 预算：报告 `partial` + `budget_exceeded`，未写出超限文件
+  7. 损坏 gzip：任务 `failed`，`error_message` 含「解压失败」，无产物
+  8. 未知格式：任务 `succeeded`，报告 `partial` + `unknown_format`
+  9. `depth=0` → 400 `invalid_params`；未登录访问工具列表 → 401
+- 前端无头 Chrome 验收（真实登录）：任务详情「固件提取报告」卡片、概览/文件树/分区/警告/原始报告 5 个页签、文件树可见 `rootfs/etc/passwd`、`extracted.zip` 下载按钮均正常，控制台错误 **0**
+
 ## 备份与恢复演练（P1）
 
 ```bash
@@ -210,12 +234,16 @@ deploy/restore-drill.sh deploy/backups/<时间戳>
 10. `kb_note_assets` 对 `lib_assets` 有外键，因此**已保存**的资料引用总是 `resolved=true`；`resolved=false` 只出现在 `/kb/preview`（正文引用了不存在的资料）。删除资料后引用行由外键级联清理。
 11. 博客静态站构建使用进程内 `asyncio.Lock`，假设单 backend 实例；多实例部署需要分布式锁或专用构建进程。
 12. 工作中心前端第三个 Tab 展示「工作日志」（契约没有全局引用列表端点），项目级/任务级引用在项目详情的「资料」Tab 内按两条分组展示。
+13. **固件提取的外部后端取决于镜像**：`runners/firmware` 镜像内置 `unsquashfs`、`debugfs`、`dtc`、`zstd`、`lz4`、`cpio`；JFFS2/UBI/CramFS 与 7z/RAR 需要额外后端，缺失时报告标记 `skipped` 并继续，不视为任务失败。
+14. 固件提取的 `ext` 走 `debugfs` 且只对 ≤32 MiB 镜像启用；UBI/JFFS2 当前以识别为主，提取需在镜像中补 `jefferson` / `ubi-reader`。`local` 执行器无隔离，仅用于合成样本与可信输入。
+15. 解包预算（深度/文件数/总字节/包字节）由 runner 强制执行；外部文件系统工具在写出阶段无法预知最终体积，预算在扫描阶段生效，因此仍建议用一次性容器并限制 `NOBADY_JOB_ROOT` 所在磁盘配额。
 
 ## 文档
 
 - [发布说明 v0.2.0](docs/release-v0.2.0.md)（P2 变更、升级步骤、验证结果、回滚与已知问题）
 - [发布说明 v0.1.0-rc1](docs/release-v0.1.0-rc1.md)（P1 部署候选版本）
 - [P2 设计](docs/p2-design.md)（工作中心 / 知识库 / 博客：数据模型、API 契约、前端路由、验收与 ADR）
+- [P3 设计](docs/p3-design.md)（固件提取：格式矩阵、产物组织、报告契约、安全边界、测试与 ADR）
 - [P2 待办与接入点](docs/p2-todos.md)（实施顺序、契约注意点与验收清单，已完成）
 - [P2 OpenAPI 目标稿](docs/openapi-p2-draft.json)（设计稿，保留作历史对照；运行时快照见 openapi-v1.json）
 - [架构基线 v1.0](docs/architecture-v1.0.md)（含 ADR-P0 决策冻结）

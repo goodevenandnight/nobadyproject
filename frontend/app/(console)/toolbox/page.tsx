@@ -62,7 +62,7 @@ export default function ToolboxPage() {
             工具箱
           </Typography.Title>
           <Typography.Text type="secondary">
-            工具由 tool.yaml manifest 注册，运行页按 JSON Schema 自动生成表单（P1：文件哈希、文档转换）
+            工具由 tool.yaml manifest 注册，运行页按 JSON Schema 自动生成表单（P1：文件哈希、文档转换；P3：固件提取）
           </Typography.Text>
         </Space>
         <Button icon={<ReloadOutlined />} onClick={() => void load()}>

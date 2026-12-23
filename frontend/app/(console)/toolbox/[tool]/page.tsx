@@ -227,7 +227,7 @@ export default function ToolRunPage() {
               提交任务
             </Button>
             <Typography.Text type="secondary">
-              提交后跳转任务详情，实时查看日志与产物。
+              提交后跳转任务详情，实时查看日志、固件提取报告与产物下载。
             </Typography.Text>
           </Space>
         </Space>

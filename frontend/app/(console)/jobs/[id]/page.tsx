@@ -19,6 +19,7 @@ import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
 import { StatusTag } from "@/components/StatusTag";
+import { FirmwareReportCard } from "@/components/FirmwareReport";
 import { api, describeError } from "@/lib/api";
 import { formatBytes, formatDateTime } from "@/lib/format";
 import type { JobArtifact, JobDetail, JobEvent } from "@/lib/types";
@@ -229,6 +230,8 @@ export default function JobDetailPage() {
           ) : null}
         </Descriptions>
       </Card>
+
+      {detail.tool_name === "firmware-extract" ? <FirmwareReportCard job={detail} /> : null}
 
       <Card size="small" title="输入">
         <List

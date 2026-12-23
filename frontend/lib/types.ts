@@ -406,3 +406,86 @@ export interface AssetReferences {
   notes: AssetRefNote[];
   work_links: AssetRefWorkLink[];
 }
+
+// ---------------------------------------------------------------------------
+// P3：固件提取报告
+// ---------------------------------------------------------------------------
+export interface FirmwareTreeNode {
+  path: string;
+  parent: string | null;
+  kind: "file" | "directory" | "partition" | string;
+  size: number;
+  format: string;
+  description: string;
+  status: string;
+  depth: number;
+  container: boolean;
+  note: string | null;
+}
+
+export interface FirmwarePartition {
+  index: number;
+  scheme: string;
+  offset: number;
+  size: number;
+  type: string;
+  type_code: string;
+  name: string | null;
+  bootable: boolean;
+  detected_format: string | null;
+}
+
+export interface FirmwareWarning {
+  code: string;
+  message: string;
+  path: string | null;
+}
+
+export interface FirmwareOmittedFile {
+  path: string;
+  size: number;
+  reason: string;
+}
+
+export interface FirmwareReportStats {
+  nodes: number;
+  files: number;
+  directories: number;
+  partitions: number;
+  extracted_bytes: number;
+  packaged_files: number;
+  packaged_bytes: number;
+  warnings: number;
+  omitted: number;
+}
+
+export interface FirmwareReport {
+  schema_version: number;
+  tool: string;
+  runner_version: string;
+  status: string;
+  input: {
+    filename: string;
+    size: number;
+    sha256: string;
+    format: string;
+    description: string;
+  };
+  engine: {
+    name: string;
+    external_tools: Record<string, boolean>;
+  };
+  limits: {
+    depth: number;
+    max_files: number;
+    max_bytes: number;
+    package_bytes: number;
+    include_partitions: boolean;
+  };
+  stats: FirmwareReportStats;
+  partitions: FirmwarePartition[];
+  tree: FirmwareTreeNode[];
+  warnings: FirmwareWarning[];
+  omitted: FirmwareOmittedFile[];
+  duration_ms: number;
+}

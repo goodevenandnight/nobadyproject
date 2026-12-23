@@ -1,4 +1,4 @@
-# 接口契约 v1（P0 冻结；P2 增量见 §5）
+# 接口契约 v1（P0 冻结；P2 增量见 §5；P3 增量见 §6）
 
 - 版本前缀：`/api/v1`
 - 认证：单用户会话 Cookie（`nobady_session`，HttpOnly / SameSite=Lax）。前端通过同源 `/api/v1` 访问，由 Next 反代到后端。
@@ -312,4 +312,108 @@ P4 预留（字段可写但未实现）：多输入 `type: artifact`、`report-s
 ### 5.6 标签
 
 - `GET /tags?scope=asset|note|blog|all`：默认 `asset`，与 P1 行为一致；零引用标签不返回；`all` 为合并后的总引用次数。
+
+## 6. P3 增量契约（固件提取）
+
+> 设计与验收见 [p3-design.md](p3-design.md)。**本节不新增端点、不修改既有响应结构**，因此 [openapi-v1.json](openapi-v1.json) 无需重建；P3 仅新增一个 `toolbox` 工具与它的产物契约。
+
+### 6.1 工具
+
+`GET /tools?category=toolbox` 新增 `firmware-extract`：
+
+| manifest 字段 | 值 |
+|---|---|
+| `name` / `title` | `firmware-extract` / 固件提取 |
+| `inputs[0]` | `src`，`type=file`，`accept=["*/*"]`，`max_size=104857600`（100 MiB，与全局上限取小） |
+| `network` | `none` |
+| `resources` | `cpu=2.0`、`memory=1Gi`、`timeout=900`、`pids=256` |
+| `params` | `depth`（1–8，默认 4）、`max_files`（1–10000，默认 2000）、`max_bytes`（1 MiB–512 MiB，默认 128 MiB）、`package_bytes`（1 MiB–128 MiB，默认 64 MiB）、`include_partitions`（boolean，默认 false） |
+| `outputs` | `report`（json）、`package`（file）、`summary`（file） |
+
+任务创建、状态机、SSE、取消、归档与下载全部复用 §2.4、§2.5、§2.8 的既有契约。
+
+### 6.2 产物
+
+成功任务固定产出 3 个 artifact（**不会**把解包目录逐文件入库）：
+
+| 名称 | MIME | 说明 |
+|---|---|---|
+| `report.json` | `application/json` | 结构化报告，`schema_version=1` |
+| `summary.txt` | `text/plain` | 人可读的文件树/警告摘要 |
+| `extracted.zip` | `application/zip` | 受 `package_bytes` 约束的提取结果包；未打入的文件在报告 `omitted` 中列出 |
+
+`GET /jobs/{id}` 的 `artifacts[]` 与 `GET /artifacts/{id}/download` 行为不变。
+
+### 6.3 `report.json`（schema_version = 1）
+
+```json
+{
+  "schema_version": 1,
+  "tool": "firmware-extract",
+  "runner_version": "0.3.0",
+  "status": "succeeded|partial",
+  "input": {
+    "filename": "firmware.bin",
+    "size": 1048576,
+    "sha256": "…",
+    "format": "gzip",
+    "description": "gzip 压缩流"
+  },
+  "engine": { "name": "builtin", "external_tools": { "unsquashfs": true } },
+  "limits": {
+    "depth": 4,
+    "max_files": 2000,
+    "max_bytes": 134217728,
+    "package_bytes": 67108864,
+    "include_partitions": false
+  },
+  "stats": {
+    "nodes": 12,
+    "files": 8,
+    "directories": 3,
+    "partitions": 0,
+    "extracted_bytes": 4096,
+    "packaged_files": 7,
+    "packaged_bytes": 4000,
+    "warnings": 0,
+    "omitted": 1
+  },
+  "partitions": [
+    {
+      "index": 1,
+      "scheme": "gpt",
+      "offset": 1048576,
+      "size": 8388608,
+      "type": "Linux filesystem",
+      "type_code": "0fc63daf-8483-4772-8e79-3d69d8477de4",
+      "name": "rootfs",
+      "bootable": false,
+      "detected_format": "squashfs"
+    }
+  ],
+  "tree": [
+    {
+      "path": "firmware.bin.d/rootfs/etc/passwd",
+      "parent": "firmware.bin.d/rootfs/etc",
+      "kind": "file|directory|partition",
+      "size": 30,
+      "format": "raw",
+      "description": "未识别的二进制数据",
+      "status": "extracted|detected|skipped|depth_limited|budget_exceeded|error",
+      "depth": 3,
+      "container": false,
+      "note": null
+    }
+  ],
+  "warnings": [{ "code": "unsafe_path", "message": "归档成员路径不安全，已跳过", "path": "../../etc/passwd" }],
+  "omitted": [{ "path": "firmware.bin.d/large.bin", "size": 104857600, "reason": "package_budget" }],
+  "duration_ms": 1234
+}
+```
+
+### 6.4 失败与部分完成
+
+- **任务失败**（`status=failed`、`error_code=tool_failed`）：输入为空、根归档损坏/加密、外部命令在根节点失败、磁盘写入失败等无法继续的情况；`error_message` 含中文原因（截断 2000 字符）。
+- **部分完成**（任务 `succeeded`，报告 `status=partial`）：路径穿越/符号链接被跳过、预算触顶、深层归档损坏、外部后端缺失、未知格式等；前端在报告卡片顶部展示警告，任务本身不判失败。
+- 解包预算由 runner 强制执行：深度、文件数、解压总字节、提取包字节；触顶后停止继续解包并保留已完成结果。
 
